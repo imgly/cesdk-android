@@ -8,6 +8,7 @@
     <string name="ly_img_camera_button_photo_preview_back">Zurück</string>
     <string name="ly_img_camera_button_photo_preview_done">Fertig</string>
     <string name="ly_img_camera_button_reaction">Reaktion</string>
+    <string name="ly_img_camera_button_shutter">Auslöser</string>
     <string name="ly_img_camera_button_swap_positions">Positionen tauschen</string>
     <string name="ly_img_camera_button_timer">Timer</string>
     <string name="ly_img_camera_button_toggle_flash">Blitz ein/aus</string>

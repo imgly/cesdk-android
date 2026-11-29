@@ -10,6 +10,7 @@ import org.junit.Test
 class CaptionKeyboardTest {
     // region Return
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-structural-keys)
     @Test
     fun `return in the middle of the text splits at the caret`() {
         assertEquals(
@@ -18,6 +19,7 @@ class CaptionKeyboardTest {
         )
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-structural-keys)
     @Test
     fun `return at the end of the text adds a caption after`() {
         assertEquals(
@@ -34,6 +36,8 @@ class CaptionKeyboardTest {
         )
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-structural-keys)
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-key-guards)
     @Test
     fun `return at the very start of a non-empty caption is consumed and ignored`() {
         assertEquals(
@@ -42,6 +46,7 @@ class CaptionKeyboardTest {
         )
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-key-guards)
     @Test
     fun `return during composition passes through`() {
         assertEquals(
@@ -53,6 +58,7 @@ class CaptionKeyboardTest {
     // endregion
     // region Backspace
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-structural-keys)
     @Test
     fun `backspace at the start of a non-empty caption merges with the previous one`() {
         assertEquals(
@@ -66,6 +72,7 @@ class CaptionKeyboardTest {
         )
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-key-guards)
     @Test
     fun `backspace at the start of the first caption passes through`() {
         assertEquals(
@@ -79,6 +86,8 @@ class CaptionKeyboardTest {
         )
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-structural-keys)
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-key-guards)
     @Test
     fun `backspace in an empty caption deletes it, even when it is the first one`() {
         assertEquals(
@@ -172,6 +181,7 @@ class CaptionKeyboardTest {
         )
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-key-guards)
     @Test
     fun `a paste containing newlines passes through`() {
         assertEquals(
@@ -227,6 +237,7 @@ class CaptionKeyboardTest {
         assertEquals("hello", change.text)
     }
 
+    // @requirement(video-captions/edit-captions-from-the-keyboard/keyboard-structural-keys)
     @Test
     fun `the text handed to a split has the typed newline removed`() {
         val change = CaptionKeyboard.valueChangeOperation(

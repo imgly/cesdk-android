@@ -79,6 +79,7 @@ import ly.img.editor.core.R
 import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.Minus
 import ly.img.editor.core.iconpack.Plus
+import ly.img.editor.core.ui.UiDefaults
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -186,7 +187,7 @@ fun NumberStepperField(
         if (valueRange.endInclusive.isFinite()) bounds.endInclusive.toFloat() else maxOf(current, bounds.start.toFloat()) + step
     val stepCount = ((reportedEnd - bounds.start.toFloat()) / step).roundToInt() - 1
     val valueColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    val capsuleColor = MaterialTheme.colorScheme.surfaceVariant
+    val capsuleColor = UiDefaults.controlOnCardColor
     val textStyle = MaterialTheme.typography.bodyLarge.copy(
         color = valueColor,
         textAlign = TextAlign.End,

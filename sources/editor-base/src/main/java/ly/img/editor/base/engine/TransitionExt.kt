@@ -124,6 +124,11 @@ fun TransitionType.getAvailableProperties(): List<Property> = when (this) {
         stripesDirection(),
         morph(),
     )
+    // The program comes from setCustomShaderProgram, so only timing is editable here.
+    TransitionType.CustomShader -> listOf(
+        duration,
+        easing,
+    )
 }
 
 private val duration = Property(

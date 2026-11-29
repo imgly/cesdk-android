@@ -28,15 +28,14 @@ internal class RecordingManager(
     private val allowExceedingMaxDuration: Boolean,
     private val photoClipDuration: Duration,
     private val coroutineScope: CoroutineScope,
-    private val videoRecorder: VideoRecorder,
-    private val photoCapture: PhotoCapture,
+    private val captureSource: CaptureSource,
     private val recordingGeometryProvider: () -> RecordingGeometry,
 ) {
     suspend fun takePhoto(
         context: Context,
         targetRotation: Int,
         mirrored: Boolean,
-    ): Uri = photoCapture.capture(context, targetRotation, mirrored)
+    ): Uri = captureSource.capturePhoto(context, targetRotation, mirrored)
 
     var state by mutableStateOf(State(maxDuration = maxDuration))
         private set
@@ -110,7 +109,7 @@ internal class RecordingManager(
 
     @OptIn(DelicateCoroutinesApi::class)
     fun close() {
-        videoRecorder.close()
+        captureSource.close()
         val captures = state.captures
         if (captures.isEmpty()) return
         GlobalScope.launch(Dispatchers.IO) {
@@ -123,7 +122,7 @@ internal class RecordingManager(
         if (state.status is Status.TimerRunning) {
             resetTimer()
         } else if (hasStartedRecording) {
-            videoRecorder.stopRecording()
+            captureSource.stopRecording()
         }
     }
 
@@ -141,9 +140,9 @@ internal class RecordingManager(
         val geometry = recordingGeometryProvider()
         state = state.copy(status = Status.StartRecording)
         var reachedMaxDuration = false
-        videoRecorder.startRecording(context, geometry.targetRotation) { status ->
+        captureSource.startRecording(context, geometry.targetRotation) { status ->
             when (status) {
-                is VideoRecorder.RecordingStatus.Error -> {
+                is CaptureSource.RecordingStatus.Error -> {
                     state = state.copy(status = Status.Idle, totalRecordedDuration = calculateUpdatedDuration())
                     // Since the recording failed, delete the backing file if it exists.
                     GlobalScope.launch(Dispatchers.IO) {
@@ -151,7 +150,7 @@ internal class RecordingManager(
                     }
                 }
 
-                is VideoRecorder.RecordingStatus.Finished -> {
+                is CaptureSource.RecordingStatus.Finished -> {
                     // Compute the total BEFORE appending: the helper reads the in-flight
                     // `currentRecordingDuration` from the still-active Recording status, which
                     // stands in for the just-finished clip's duration. Appending first would
@@ -169,7 +168,7 @@ internal class RecordingManager(
                     )
                 }
 
-                is VideoRecorder.RecordingStatus.Recording -> {
+                is CaptureSource.RecordingStatus.Recording -> {
                     val updatedDuration = calculateUpdatedDuration()
                     if (!reachedMaxDuration) {
                         state = state.copy(

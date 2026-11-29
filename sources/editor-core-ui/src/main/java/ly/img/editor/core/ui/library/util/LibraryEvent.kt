@@ -62,6 +62,13 @@ sealed interface LibraryEvent : EditorEvent {
         val addToBackgroundTrack: Boolean = false,
     ) : LibraryEvent
 
+    /**
+     * Adds font files to [ly.img.editor.core.library.data.AssetSourceType.TypefaceUploads] without inserting a block.
+     */
+    data class OnUploadTypefaces(
+        val uris: List<Uri>,
+    ) : LibraryEvent
+
     data class OnAddCameraRecordings(
         val assetSource: UploadAssetSourceType,
         val recordings: List<Pair<Uri, Duration>>,

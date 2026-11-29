@@ -12,6 +12,7 @@ enum class EffectGroup {
     Filter,
     FxEffect,
     Adjustments,
+    CustomShader,
 }
 
 fun EffectType.getGroup() = when (this) {
@@ -59,6 +60,9 @@ fun EffectType.getGroup() = when (this) {
 
     EffectType.Adjustments ->
         EffectGroup.Adjustments
+
+    EffectType.CustomShader ->
+        EffectGroup.CustomShader
 }
 
 fun EffectType.getProperties() = when (this) {
@@ -574,6 +578,7 @@ fun EffectType.getProperties() = when (this) {
         ),
     )
     EffectType.Sharpie -> emptyList()
+    EffectType.CustomShader -> emptyList()
     // The editor has no controls for the Lottie color, wipe, stroke and distortion effects yet.
     EffectType.Tint,
     EffectType.Fill,

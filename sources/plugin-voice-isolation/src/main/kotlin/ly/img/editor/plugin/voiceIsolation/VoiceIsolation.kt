@@ -186,7 +186,7 @@ private fun clipAudio(
         // The editor's conditions for "Separate Audio".
         DesignBlockType.Graphic -> {
             if (engine.block.getKind(block) == KIND_ANIMATED_STICKER || !engine.block.supportsFill(block)) return null
-            val fill = engine.block.getFill(block)
+            val fill = engine.block.getFill(block) ?: return null
             if (engine.block.getType(fill) != FillType.Video.key || engine.block.isForceMuted(fill)) return null
             // A video's audio tracks are known only after it loads, so a video that has not loaded counts, also after a
             // failed download.

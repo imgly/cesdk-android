@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,8 @@ import ly.img.editor.base.timeline.state.TimelineConfiguration
 import ly.img.editor.base.timeline.state.TimelineState
 import ly.img.editor.base.ui.BlockEvent
 import ly.img.editor.base.ui.Event
+import ly.img.editor.base.ui.isSideBySideAsState
+import ly.img.editor.core.LocalEditorScope
 import ly.img.editor.core.component.EditorComponent
 import ly.img.editor.core.component.data.TimelineHeight
 import ly.img.editor.core.ui.utils.detectZoomGestures
@@ -60,6 +63,9 @@ internal fun TimelineBaseView(
         backgroundTrackDividerHeight + rulerHeight + backgroundTrackHeight + addAudioButtonHeight +
             visibleTracksCount * clipHeight + visibleTracksCount.toInt() * clipPadding
     }
+
+    val editorContext = LocalEditorScope.current.run { editorContext }
+    val isSideBySide by editorContext.isSideBySideAsState()
 
     val scrollState = rememberScrollState()
     val playerState = timelineState.playerState
@@ -92,7 +98,8 @@ internal fun TimelineBaseView(
         Modifier
             .fillMaxWidth()
             .padding(top = TimelineConfiguration.clipPadding)
-            .height(timelineViewHeight)
+            // The side-by-side column gives the timeline all the height between the player bar and the dock.
+            .then(if (isSideBySide) Modifier.fillMaxHeight() else Modifier.height(timelineViewHeight))
             // Publish the viewport's window space frame so drag auto-scroll can
             // compute pointer distance from the leading/trailing edges.
             .onGloballyPositioned { coordinates ->

@@ -1,7 +1,6 @@
 package ly.img.camera.components
 
 import androidx.activity.compose.BackHandler
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -48,7 +47,6 @@ import ly.img.camera.CameraViewModel
 import ly.img.camera.components.sidemenu.SideMenu
 import ly.img.camera.core.CaptureType
 import ly.img.camera.core.R
-import ly.img.camera.preview.CameraEnginePreview
 import ly.img.camera.record.RecordingManager
 import ly.img.camera.record.Timer
 import ly.img.camera.record.components.CameraDock
@@ -58,13 +56,16 @@ import ly.img.editor.core.ui.utils.activity
 import ly.img.editor.core.ui.utils.formatForClip
 import ly.img.editor.core.ui.utils.lifecycle.LifecycleEventEffect
 
+/**
+ * @param preview shows the live camera and sets [ly.img.camera.preview.CameraState.isReady] once it runs.
+ */
 @Composable
 internal fun BoxScope.CameraView(
     modifier: Modifier,
-    cameraProvider: ProcessCameraProvider,
     viewModel: CameraViewModel,
     orientation: Int,
     rotation: () -> Float,
+    preview: @Composable (Modifier) -> Unit,
 ) {
     val cameraState = viewModel.cameraState
     val recordingManager = viewModel.recordingManager
@@ -86,13 +87,8 @@ internal fun BoxScope.CameraView(
     }
 
     Column(modifier = modifier) {
-        CameraEnginePreview(
-            engine = viewModel.engine,
-            cameraProvider = cameraProvider,
-            cameraState = cameraState,
-            setupLayout = viewModel::setupLayout,
-            setCameraPreview = viewModel::setCameraPreview,
-            modifier = Modifier
+        preview(
+            Modifier
                 .fillMaxWidth()
                 .weight(1f),
         )
@@ -176,13 +172,7 @@ internal fun BoxScope.CameraView(
             .fillMaxSize()
             .padding(bottom = CAMERA_CONTROLS_HEIGHT)
             .graphicsLayer { alpha = chromeAlphaAnimatable.value }
-            .pointerInput(previewing) {
-                if (previewing) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false).consume()
-                    }
-                }
-            },
+            .blockTouches(enabled = previewing),
     ) {
         Spacer(modifier = Modifier.height(TOOLBAR_HEIGHT))
 
@@ -260,13 +250,7 @@ internal fun BoxScope.CameraView(
         CameraOrientationLayout(
             orientation = orientation,
             rotation = rotation,
-            modifier = Modifier.pointerInput(previewing) {
-                if (previewing) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false).consume()
-                    }
-                }
-            },
+            modifier = Modifier.blockTouches(enabled = previewing),
             alignmentForRotation = { rotation ->
                 when (rotation) {
                     90, 270 -> Alignment.TopCenter
@@ -349,4 +333,18 @@ internal fun BoxScope.CameraView(
     ) {
         Box(modifier = Modifier.fillMaxSize().background(Color.White))
     }
+}
+
+/**
+ * Takes every touch on this layer while [enabled]. When not [enabled] the layer has no pointer input, otherwise it
+ * takes the hit test from the preview below it, and the preview gets no pinch to zoom.
+ */
+private fun Modifier.blockTouches(enabled: Boolean): Modifier = if (enabled) {
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false).consume()
+        }
+    }
+} else {
+    this
 }

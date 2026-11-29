@@ -127,21 +127,29 @@ fun ClipBackgroundView(
                 // until new samples arrive.
                 val providerTrimOffsetDp = timelineState.zoomState.toDp(provider.loadedTrimOffset)
                 val clipTrimOffsetDp = timelineState.zoomState.toDp(clip.trimOffset)
+                // The samples arrive in media order, and a reversed clip draws them flipped, from the trim end. So its
+                // stale bars follow the trim end, not the trim start.
+                val providerTrimEndDp = timelineState.zoomState.toDp(provider.loadedTrimOffset + provider.loadedDuration)
+                val clipTrimEndDp = timelineState.zoomState.toDp(clip.trimOffset + clip.duration)
                 val audioDrawOffset = remember(
                     clipDragType,
                     clipWidth,
                     clipDurationDp,
                     providerTrimOffsetDp,
                     clipTrimOffsetDp,
+                    clip.isReversed,
+                    providerTrimEndDp,
+                    clipTrimEndDp,
                 ) {
-                    when (clipDragType) {
-                        ClipDragType.Leading -> clipWidth - clipDurationDp
-                        ClipDragType.Trailing -> 0.dp
+                    when {
+                        clipDragType == ClipDragType.Leading -> clipWidth - clipDurationDp
+                        clipDragType == ClipDragType.Trailing -> 0.dp
+                        clip.isReversed -> clipTrimEndDp - providerTrimEndDp
                         else -> providerTrimOffsetDp - clipTrimOffsetDp
                     }
                 }
                 AudioWaveformView(
-                    samples = provider.samples,
+                    samples = if (clip.isReversed) provider.samples.asReversed() else provider.samples,
                     barColor = if (clip.isVoiceOver) {
                         extendedColors.rose.color
                     } else {

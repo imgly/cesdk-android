@@ -5,9 +5,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ly.img.editor.base.dock.options.adjustment.AdjustmentOptionsSheet
 import ly.img.editor.base.dock.options.adjustment.AdjustmentUiState
@@ -80,6 +82,27 @@ class NumericControlsSheetsTest {
         val sizes = events.filterIsInstance<BlockEvent.OnChangeFontSize>().map { it.fontSize }
         assertEquals(1, sizes.size)
         assertEquals(200.1f, sizes.single(), 0.001f)
+    }
+
+    @Test
+    fun autoFontSizeShowsAutoInPlaceOfTheSize() {
+        compose.setContent {
+            FormatOptionsSheet(uiState = formatUiState(fontSize = 16f, isAutomaticFontSizeEnabled = true), onEvent = {})
+        }
+
+        compose.onNodeWithContentDescription("Font Size").assertDoesNotExist()
+        compose.onNodeWithText("16 pt").assertDoesNotExist()
+        compose.onNodeWithText("Font Size").assertTextEquals("Font Size", "Auto")
+    }
+
+    @Test
+    fun theAutoSwitchTurnsAutomaticFontSizeOn() {
+        val events = mutableListOf<EditorEvent>()
+        compose.setContent { FormatOptionsSheet(uiState = formatUiState(fontSize = 16f), onEvent = { events += it }) }
+
+        compose.onNodeWithText("Auto").performClick()
+
+        assertEquals(listOf(BlockEvent.OnChangeAutomaticFontSize(true)), events.filterIsInstance<BlockEvent.OnChangeAutomaticFontSize>())
     }
 
     @Test
@@ -160,7 +183,10 @@ class NumericControlsSheetsTest {
         canSendBackward = false,
     )
 
-    private fun formatUiState(fontSize: Float) = FormatUiState(
+    private fun formatUiState(
+        fontSize: Float,
+        isAutomaticFontSizeEnabled: Boolean = false,
+    ) = FormatUiState(
         libraryCategory = LibraryCategory.Text,
         fontFamily = "Roboto",
         fontFamilyWeight = FontWeight.NORMAL,
@@ -191,5 +217,6 @@ class NumericControlsSheetsTest {
         subFamily = "Regular",
         isSubFamilyMixed = false,
         isCaption = false,
+        isAutomaticFontSizeEnabled = isAutomaticFontSizeEnabled,
     )
 }

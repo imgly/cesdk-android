@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ly.img.camera.core.Capture
 import ly.img.editor.core.EditorContext
 import ly.img.editor.core.EditorScope
@@ -47,6 +49,7 @@ import ly.img.editor.core.ui.engine.getSafeBackgroundTrack
 import ly.img.editor.core.ui.engine.overrideAndRestore
 import ly.img.editor.core.ui.library.components.section.LibrarySectionItem
 import ly.img.editor.core.ui.library.data.font.FontDataMapper
+import ly.img.editor.core.ui.library.data.font.TypefaceUpload
 import ly.img.editor.core.ui.library.engine.isVideoBlock
 import ly.img.editor.core.ui.library.state.AssetLibraryUiState
 import ly.img.editor.core.ui.library.state.AssetsData
@@ -103,6 +106,7 @@ class LibraryViewModel(
 
     private val typefaceProvider = TypefaceProvider()
     private val fontDataMapper = FontDataMapper()
+    private val typefaceUploads = Mutex()
 
     private val _uiEvent = Channel<LibraryUiEvent>()
     val uiEvent = _uiEvent.receiveAsFlow()
@@ -162,6 +166,9 @@ class LibraryViewModel(
         }
         register<OnAddUri> {
             onAddUri(it.assetSource, it.uri, it.addToBackgroundTrack)
+        }
+        register<LibraryEvent.OnUploadTypefaces> {
+            onUploadTypefaces(it.uris)
         }
         register<OnAddCameraRecordings> {
             onAddCameraRecordings(it.assetSource, it.recordings)
@@ -426,7 +433,7 @@ class LibraryViewModel(
             // TODO: Setting asset kind and looping should be handled by the engine
             if (engine.block.supportsFill(designBlock)) {
                 val fill = engine.block.getFill(designBlock)
-                if (engine.block.supportsPlaybackControl(fill)) {
+                if (fill != null && engine.block.supportsPlaybackControl(fill)) {
                     engine.block.setLooping(fill, looping = asset.getMeta("looping").toBoolean())
                 }
             }
@@ -455,7 +462,7 @@ class LibraryViewModel(
                     engine.block.setDuration(designBlock, min(duration, oldDuration))
                 }
                 val fillBlock = if (engine.block.supportsFill(designBlock)) {
-                    engine.block.getFill(designBlock)
+                    checkNotNull(engine.block.getFill(designBlock))
                 } else {
                     designBlock
                 }
@@ -473,6 +480,52 @@ class LibraryViewModel(
             }
         }
         engine.editor.addUndoStep()
+    }
+
+    /** Registers [AssetSourceType.TypefaceUploads] when the host has not, so the font list can always take uploads. */
+    suspend fun ensureTypefaceUploadSource() {
+        engine.awaitEngineAndSceneLoad()
+        val sourceId = AssetSourceType.TypefaceUploads.sourceId
+        if (sourceId !in engine.asset.findAllSources()) {
+            engine.asset.addLocalSource(sourceId = sourceId, supportedMimeTypes = TypefaceUpload.mimeTypes)
+        }
+    }
+
+    private fun onUploadTypefaces(uris: List<Uri>) {
+        viewModelScope.launch {
+            ensureTypefaceUploadSource()
+            val source = AssetSourceType.TypefaceUploads
+            uris.forEach { uri ->
+                try {
+                    uploadTypeface(source, uri)
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    _assetApplyError.tryEmit(exception)
+                }
+            }
+        }
+    }
+
+    // Faces of one family merge into one asset, so a second upload must read the asset that the first one added.
+    private suspend fun uploadTypeface(
+        source: UploadAssetSourceType,
+        uri: Uri,
+    ) = typefaceUploads.withLock {
+        val meta = buildMap {
+            put("uri", uri.toString())
+            resolveMimeType(uri, source)?.let { put("mimeType", it) }
+        }
+        val onUpload = requireNotNull(editor.configuration.value?.onUpload)
+        val uploaded = onUpload.invoke(editorScope, AssetDefinition(id = UUID.randomUUID().toString(), meta = meta), source)
+        val uploadedUri = Uri.parse(requireNotNull(uploaded.meta?.get("uri")) { "The uploaded font has no uri." })
+        val info = engine.editor.getFontInfo(uploadedUri.toString())
+        val id = TypefaceUpload.assetId(info.family)
+        val existing = engine.asset.fetchAsset(source.sourceId, id)
+        val typeface = TypefaceUpload.merge(uploaded, uploadedUri, info, existing?.payload?.typeface)
+        // A source keeps one asset per id. Remove the family only now, otherwise a failed upload loses its faces.
+        if (existing != null) engine.asset.removeAsset(source.sourceId, id)
+        engine.asset.addAsset(sourceId = source.sourceId, asset = typeface)
     }
 
     private fun onReplaceUri(

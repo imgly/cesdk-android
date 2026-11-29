@@ -53,6 +53,7 @@ import ly.img.editor.base.timeline.track.TrackView
 import ly.img.editor.core.LocalEditorScope
 import ly.img.editor.core.component.EditorComponent
 import ly.img.editor.core.component.data.TimelineHeight
+import ly.img.editor.core.configuration.EditorLayout
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.theme.surface3
 import ly.img.editor.core.ui.utils.roundToPx
@@ -251,7 +252,12 @@ fun TimelineContentView(
                         ),
                         verticalArrangement = Arrangement.spacedBy(
                             space = TimelineConfiguration.clipPadding,
-                            alignment = if (height is TimelineHeight.Fixed) Alignment.Bottom else Alignment.Top,
+                            // The side-by-side column fills its height, so the tracks sit on the background track.
+                            alignment = if (height is TimelineHeight.Fixed || state.layout == EditorLayout.SIDE_BY_SIDE) {
+                                Alignment.Bottom
+                            } else {
+                                Alignment.Top
+                            },
                         ),
                     ) {
                         val tracks = timelineState.dataSource.tracks

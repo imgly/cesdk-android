@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.delay
@@ -49,6 +52,7 @@ import ly.img.editor.compose.animation_core.fadeOut
 import ly.img.editor.compose.animation_core.tween
 import ly.img.editor.compose.material3.Card
 import ly.img.editor.compose.material3.CardDefaults
+import ly.img.editor.core.R
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.Plus
@@ -223,6 +227,7 @@ fun EditorPagesUi(
                                 )
                             }
                         } else {
+                            var showAddPageMenu by remember { mutableStateOf(false) }
                             Card(
                                 modifier = Modifier
                                     .padding(8.dp)
@@ -230,7 +235,11 @@ fun EditorPagesUi(
                                     .animateGridItem()
                                     .aspectRatio(cachedState.pageAspectRatio),
                                 onClick = {
-                                    onEvent(Event.OnAddPage(index))
+                                    if (cachedState.pageTemplateSourceIds.isEmpty()) {
+                                        onEvent(Event.OnAddPage(index))
+                                    } else {
+                                        showAddPageMenu = true
+                                    }
                                 },
                                 border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant),
                                 shape = shape,
@@ -251,6 +260,29 @@ fun EditorPagesUi(
                                         colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
                                         contentDescription = null,
                                     )
+                                    DropdownMenu(
+                                        expanded = showAddPageMenu,
+                                        onDismissRequest = { showAddPageMenu = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(R.string.ly_img_editor_pages_view_mode_add_page_menu_blank_page))
+                                            },
+                                            onClick = {
+                                                showAddPageMenu = false
+                                                onEvent(Event.OnAddPage(index))
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(R.string.ly_img_editor_pages_view_mode_add_page_menu_from_template))
+                                            },
+                                            onClick = {
+                                                showAddPageMenu = false
+                                                onEvent(Event.OnAddPageFromTemplate(index))
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

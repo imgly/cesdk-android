@@ -12,8 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import ly.img.editor.base.components.CheckedTextRow
 import ly.img.editor.core.library.LibraryCategory
+import ly.img.editor.core.library.data.AssetSourceType
 import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.library.SelectableAssetListProvider
+import ly.img.editor.core.ui.library.TypefaceUploadHeader
 import ly.img.editor.core.ui.library.data.font.FontData
 import ly.img.editor.core.ui.library.data.font.FontDataMapper
 import ly.img.editor.core.ui.sheetCardContentModifier
@@ -27,20 +29,30 @@ fun FontListUi(
     filter: List<String>,
     onSelectFont: (FontData) -> Unit,
 ) {
-    var listData by remember {
-        mutableStateOf<List<FontData>>(emptyList())
-    }
+    var fonts by remember { mutableStateOf<List<FontData>>(emptyList()) }
+    var uploadedFonts by remember { mutableStateOf<List<FontData>>(emptyList()) }
     val fontDataMapper = remember { FontDataMapper() }
-    SelectableAssetListProvider(libraryCategory, filter, fontDataMapper::map) {
-        listData = it
+    SelectableAssetListProvider(libraryCategory) { assets ->
+        val (uploaded, bundled) = assets.partition { it.assetSourceType.sourceId == AssetSourceType.TypefaceUploads.sourceId }
+        uploadedFonts = uploaded.map(fontDataMapper::map)
+        // The filter names bundled asset ids, so it must not hide what the user uploaded.
+        fonts = bundled.filter { filter.isEmpty() || it.asset.id in filter }.map(fontDataMapper::map)
     }
-    FontListUi(fontList = listData, selectedFontFamily = fontFamily, onSelectFont = onSelectFont)
+    FontListUi(
+        fontList = fonts,
+        uploadedFonts = uploadedFonts,
+        uploadHeader = { TypefaceUploadHeader() },
+        selectedFontFamily = fontFamily,
+        onSelectFont = onSelectFont,
+    )
 }
 
 @Composable
 fun FontListUi(
     fontList: List<FontData>,
     selectedFontFamily: String,
+    uploadedFonts: List<FontData> = emptyList(),
+    uploadHeader: (@Composable () -> Unit)? = null,
     selectedWeight: FontWeight? = null,
     selectedStyle: FontStyle? = null,
     selectionMixed: Boolean = false,
@@ -52,11 +64,14 @@ fun FontListUi(
             colors = UiDefaults.cardColors,
             modifier = Modifier.sheetCardContentModifier(),
         ) {
-            val selectedIndex = remember(selectedFontFamily) { fontList.indexOfFirst { selectedFontFamily == it.typeface.name } }
-            val initialFirstVisibleItemIndex = if (selectedIndex == -1) 0 else selectedIndex
+            val rows = uploadedFonts + fontList
+            val headerCount = if (uploadHeader != null) 1 else 0
+            val selectedIndex = remember(selectedFontFamily) { rows.indexOfFirst { selectedFontFamily == it.typeface.name } }
+            val initialFirstVisibleItemIndex = if (selectedIndex == -1) 0 else selectedIndex + headerCount
             val lazyListState = rememberLazyListState(initialFirstVisibleItemIndex = initialFirstVisibleItemIndex)
             LazyColumn(state = lazyListState) {
-                items(fontList) {
+                if (uploadHeader != null) item { uploadHeader() }
+                items(rows) {
                     CheckedTextRow(
                         // A mixed selection (multiple weights/styles in range) highlights nothing.
                         isChecked = !selectionMixed &&

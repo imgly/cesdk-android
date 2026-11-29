@@ -108,6 +108,7 @@
     <string name="ly_img_editor_asset_library_title_elements">Elements</string>
     <string name="ly_img_editor_asset_library_title_images">Images</string>
     <string name="ly_img_editor_asset_library_title_overlays">Overlays</string>
+    <string name="ly_img_editor_asset_library_title_page_templates">Page Templates</string>
     <string name="ly_img_editor_asset_library_title_shapes">Shapes</string>
     <string name="ly_img_editor_asset_library_title_stickers">Stickers</string>
     <string name="ly_img_editor_asset_library_title_stickers_and_shapes">Stickers</string>
@@ -203,6 +204,7 @@
     <string name="ly_img_editor_dock_button_text">Text</string>
     <string name="ly_img_editor_dock_button_voiceover">Voiceover</string>
     <string name="ly_img_editor_edit_text_button_bold">Bold</string>
+    <string name="ly_img_editor_edit_text_button_insert_soft_hyphen">Insert Soft Hyphen</string>
     <string name="ly_img_editor_edit_text_button_italic">Italic</string>
     <string name="ly_img_editor_edit_text_button_strikethrough">Strikethrough</string>
     <string name="ly_img_editor_edit_text_button_underline">Underline</string>
@@ -256,6 +258,8 @@
     <string name="ly_img_editor_navigation_bar_button_close_editor">Back</string>
     <string name="ly_img_editor_navigation_bar_button_design">Design</string>
     <string name="ly_img_editor_navigation_bar_button_export">Export</string>
+    <string name="ly_img_editor_navigation_bar_button_layout_side_by_side">Switch to Side by Side</string>
+    <string name="ly_img_editor_navigation_bar_button_layout_stacked">Switch to Stacked</string>
     <string name="ly_img_editor_navigation_bar_button_next">Next</string>
     <string name="ly_img_editor_navigation_bar_button_previous">Previous</string>
     <string name="ly_img_editor_navigation_bar_button_redo">Redo</string>
@@ -263,9 +267,12 @@
     <string name="ly_img_editor_navigation_bar_button_toggle_preview_mode">Toggle Preview</string>
     <string name="ly_img_editor_navigation_bar_button_undo">Undo</string>
     <string name="ly_img_editor_navigation_bar_button_write">Write</string>
+    <string name="ly_img_editor_navigation_bar_layout_notice_needs_wider_screen">Side by side needs a wider screen. Rotate the device to see it.</string>
     <string name="ly_img_editor_notification_separate_audio_no_audio">No audio in this video</string>
     <string name="ly_img_editor_notification_speed_clamped_duration">Speed limited. Duration adjusted to achievable value.</string>
     <string name="ly_img_editor_notification_speed_no_audio_at_speed">No audio at this speed</string>
+    <string name="ly_img_editor_pages_view_mode_add_page_menu_blank_page">Blank Page</string>
+    <string name="ly_img_editor_pages_view_mode_add_page_menu_from_template">From Template</string>
     <string name="ly_img_editor_pages_view_mode_dock_button_add_page">Add Page</string>
     <string name="ly_img_editor_pages_view_mode_dock_button_delete">Delete</string>
     <string name="ly_img_editor_pages_view_mode_dock_button_duplicate">Duplicate</string>
@@ -332,6 +339,7 @@
     <string name="ly_img_editor_sheet_animations_tab_in">In</string>
     <string name="ly_img_editor_sheet_animations_tab_loop">Loop</string>
     <string name="ly_img_editor_sheet_animations_tab_out">Out</string>
+    <string name="ly_img_editor_sheet_animations_tab_value_applied">Applied</string>
     <string name="ly_img_editor_sheet_animations_title">Animations</string>
     <string name="ly_img_editor_sheet_animations_writing_style_option_block">Block</string>
     <string name="ly_img_editor_sheet_animations_writing_style_option_character">Character</string>
@@ -370,6 +378,7 @@
     <string name="ly_img_editor_sheet_captions_title_edit">Edit Captions</string>
     <string name="ly_img_editor_sheet_clip_speed_duration_label">Duration</string>
     <string name="ly_img_editor_sheet_clip_speed_duration_suffix">s</string>
+    <string name="ly_img_editor_sheet_clip_speed_reverse_label">Reverse</string>
     <string name="ly_img_editor_sheet_clip_speed_speed_label">Speed</string>
     <string name="ly_img_editor_sheet_clip_speed_speed_suffix">×</string>
     <string name="ly_img_editor_sheet_clip_speed_title">Speed</string>
@@ -462,6 +471,8 @@
     <string name="ly_img_editor_sheet_fill_stroke_type_option_solid">Solid</string>
     <string name="ly_img_editor_sheet_filter_label_intensity">Intensity</string>
     <string name="ly_img_editor_sheet_filter_title">Filter</string>
+    <string name="ly_img_editor_sheet_font_button_upload">Upload Font</string>
+    <string name="ly_img_editor_sheet_font_section_uploaded">Uploaded Fonts</string>
     <string name="ly_img_editor_sheet_font_size_label_message">Message</string>
     <string name="ly_img_editor_sheet_font_size_title">Size</string>
     <string name="ly_img_editor_sheet_font_title">Font</string>
@@ -502,8 +513,11 @@
     <string name="ly_img_editor_sheet_format_text_label_alignment">Alignment</string>
     <string name="ly_img_editor_sheet_format_text_label_font">Font</string>
     <string name="ly_img_editor_sheet_format_text_label_font_size">Font Size</string>
+    <string name="ly_img_editor_sheet_format_text_label_font_size_auto">Auto</string>
     <string name="ly_img_editor_sheet_format_text_label_frame_behaviour">Frame Behavior</string>
     <string name="ly_img_editor_sheet_format_text_label_frame_clipping">Clipping</string>
+    <string name="ly_img_editor_sheet_format_text_label_hyphenation">Hyphenation</string>
+    <string name="ly_img_editor_sheet_format_text_label_language">Language</string>
     <string name="ly_img_editor_sheet_format_text_label_letter_case">Letter Case</string>
     <string name="ly_img_editor_sheet_format_text_label_letter_spacing">Letter Spacing</string>
     <string name="ly_img_editor_sheet_format_text_label_line_height">Line Height</string>

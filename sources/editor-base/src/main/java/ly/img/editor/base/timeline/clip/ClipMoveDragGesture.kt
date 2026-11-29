@@ -69,11 +69,12 @@ internal fun BoxScope.ClipMoveDragGesture(
             .pointerInput(
                 clip.id,
                 clip.allowsSelecting,
+                clip.allowsMoving,
                 clip.timeOffset,
                 clip.duration,
                 zoomState.zoomLevel,
             ) {
-                if (!clip.allowsSelecting) return@pointerInput
+                if (!clip.allowsSelecting || !clip.allowsMoving) return@pointerInput
 
                 val sourceTrack = timelineState.dataSource.findTrack(clip)
 

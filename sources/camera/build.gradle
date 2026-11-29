@@ -6,6 +6,12 @@ android {
     defaultConfig {
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -34,8 +40,33 @@ dependencies {
     debugImplementation libs.compose.tooling
     implementation libs.compose.preview
     testImplementation libs.junit
+    testImplementation platform(libs.compose.bom)
+    testImplementation libs.compose.test.junit4
+    testImplementation libs.robolectric
+    testImplementation libs.test.androidx.core
     androidTestImplementation platform(libs.compose.bom)
     androidTestImplementation libs.test.androidx.runner
     androidTestImplementation libs.compose.test.junit4
     debugImplementation libs.compose.test.manifest
+}
+
+def ubqRootDir = "$rootDir/../.."
+apply from: "${ubqRootDir}/bindings/android/engine/host.gradle"
+androidHost.restrictUnitTests(project)
+def cameraTestAssetDir = layout.buildDirectory.dir("cameraTest/android_asset")
+// The stand-in camera's recordings and the reaction videos are copies of this file.
+def cameraTestVideo = file("$rootDir/sources/editor/src/componentTest/assets/v_h264_a_aac_eng_de_pt.mp4")
+def engineBuild = gradle.includedBuilds.find { it.name == "engine" }
+def copyCameraTestEngineAssets = tasks.register("copyCameraTestEngineAssets", Sync) {
+    if (engineBuild != null) dependsOn(engineBuild.task(":engine:checkHostArtifacts"))
+    from androidHost.assetsDir
+    into cameraTestAssetDir.map { it.dir("ly.img.cesdk") }
+}
+
+tasks.withType(Test).configureEach { test ->
+    // Gradle does not track the environment, so the files behind it need inputs of their own.
+    inputs.files(copyCameraTestEngineAssets).withPropertyName("cameraTestAssets").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(cameraTestVideo).withPropertyName("cameraTestVideo").withPathSensitivity(PathSensitivity.NONE)
+    androidHost.configureTest(test, cameraTestAssetDir.get().asFile)
+    environment "UBQ_CAMERA_TEST_VIDEO", cameraTestVideo.absolutePath
 }

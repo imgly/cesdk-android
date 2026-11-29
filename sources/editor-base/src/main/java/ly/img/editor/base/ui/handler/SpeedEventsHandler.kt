@@ -1,7 +1,9 @@
 package ly.img.editor.base.ui.handler
 
+import ly.img.editor.base.engine.getFullSpeedDuration
 import ly.img.editor.base.engine.getPlaybackControlBlock
 import ly.img.editor.base.engine.isParentBackgroundTrack
+import ly.img.editor.base.engine.setPlaybackReversed
 import ly.img.editor.base.ui.BlockEvent
 import ly.img.editor.core.R
 import ly.img.editor.core.ui.EventsHandler
@@ -14,7 +16,7 @@ import ly.img.engine.DesignBlockType
 import ly.img.engine.Engine
 
 /**
- * Register events related to clip playback speed.
+ * Register events related to clip playback speed and direction.
  * @param engine Lambda returning the engine instance
  * @param block Lambda returning the block instance
  * @param showToast Lambda for surfacing short user messages
@@ -45,9 +47,7 @@ fun EventsHandler.speedEvents(
                     it.speed
                 }
             if (engine.block.supportsDuration(block) && newSpeed > 0f) {
-                val currentDuration = engine.block.getDuration(block)
-                val currentSpeed = engine.block.getPlaybackSpeed(playbackBlock)
-                val newDuration = (currentDuration * currentSpeed) / newSpeed
+                val newDuration = engine.block.getFullSpeedDuration(block, playbackBlock) / newSpeed
                 val shouldCheckCollision = !engine.block.isParentBackgroundTrack(block)
                 if (shouldCheckCollision && detectClipCollision(engine, block, newDuration)) {
                     moveClipToNewTrack(engine, block)
@@ -59,6 +59,12 @@ fun EventsHandler.speedEvents(
                 showToast(R.string.ly_img_editor_notification_speed_no_audio_at_speed)
             }
             wasOverAudioCutoff = isOverAudioCutoff
+        }
+    }
+
+    register<BlockEvent.OnPlaybackReversedChange> {
+        engine.block.getPlaybackControlBlock(block)?.let { playbackBlock ->
+            engine.block.setPlaybackReversed(playbackBlock, it.reversed)
         }
     }
 }

@@ -27,6 +27,8 @@ data class Clip(
     val rawTimeOffset: Duration = timeOffset,
     val allowsTrimming: Boolean = false,
     val allowsSelecting: Boolean = true,
+    /** Whether a drag can move the clip to another time or track, from its `layer/move` scope. */
+    val allowsMoving: Boolean = true,
     /**
      * Whether the clip is locked in place.
      *
@@ -36,6 +38,8 @@ data class Clip(
     val trimOffset: Duration = 0.seconds,
     val isMuted: Boolean = false,
     val isLooping: Boolean = false,
+    /** Whether the clip plays its trimmed range from the end to the start. */
+    val isReversed: Boolean = false,
     val volume: Float = 1.0f,
     val isInBackgroundTrack: Boolean = false,
     val hasLoaded: Boolean = false,
@@ -64,6 +68,13 @@ data class Clip(
                 it
             }
         }
+
+    /**
+     * Whether a trim writes the duration of the clip as its trim length too. A GIF, APNG or animated sticker has a
+     * video fill but keeps its trim length.
+     */
+    internal val trimLengthFollowsDuration: Boolean
+        get() = clipType == ClipType.Audio || clipType == ClipType.Video
 }
 
 enum class ClipType {

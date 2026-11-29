@@ -28,6 +28,7 @@ import ly.img.camera.components.rememberCameraDisplayRotation
 import ly.img.camera.components.rememberCameraIconRotation
 import ly.img.camera.core.CaptureMedia
 import ly.img.camera.core.CaptureType
+import ly.img.camera.preview.CameraEnginePreview
 import ly.img.camera.setup.CameraEngineInitializer
 import ly.img.camera.setup.SetupView
 import ly.img.camera.util.SingleEvent
@@ -92,9 +93,17 @@ open class CameraActivity : ComponentActivity() {
                             orientation = orientation,
                             rotation = { rotation.value },
                             modifier = Modifier.fillMaxSize(),
-                            cameraProvider = cameraProvider,
                             viewModel = viewModel,
-                        )
+                        ) { previewModifier ->
+                            CameraEnginePreview(
+                                engine = viewModel.engine,
+                                cameraProvider = cameraProvider,
+                                cameraState = viewModel.cameraState,
+                                setupLayout = viewModel::setupLayout,
+                                setCameraPreview = viewModel::setCameraPreview,
+                                modifier = previewModifier,
+                            )
+                        }
                     } else {
                         SetupView(
                             orientation = orientation,

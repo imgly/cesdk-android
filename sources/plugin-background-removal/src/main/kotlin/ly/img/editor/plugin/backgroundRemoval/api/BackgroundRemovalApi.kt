@@ -183,7 +183,7 @@ internal object BackgroundRemovalApi {
         if (!engine.block.supportsFill(block)) {
             return null
         }
-        val fill = engine.block.getFill(block)
+        val fill = engine.block.getFill(block) ?: return null
         if (engine.block.getType(fill) != FillType.Image.key) {
             return null
         }

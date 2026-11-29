@@ -54,8 +54,7 @@ data class EffectUiState(
             designBlock: DesignBlock,
         ): Pair<DesignBlock, BlurType>? {
             if (engine.block.isBlurEnabled(designBlock).not()) return null
-            val blur = engine.block.getBlur(designBlock)
-            blur.takeIf { engine.block.isValid(it) } ?: return null
+            val blur = engine.block.getBlur(designBlock) ?: return null
             val blurType = BlurType.getOrNull(engine.block.getType(blur)) ?: return null
             return blur to blurType
         }

@@ -5,9 +5,11 @@ import ly.img.editor.base.engine.PropertyValue
 import ly.img.editor.base.engine.PropertyValueType
 import ly.img.editor.base.engine.delete
 import ly.img.editor.base.engine.duplicate
+import ly.img.editor.base.engine.getEffectOrCreateAndAppend
 import ly.img.editor.base.engine.toEngineColor
 import ly.img.editor.base.ui.BlockEvent.OnBackward
 import ly.img.editor.base.ui.BlockEvent.OnBackwardNonSelected
+import ly.img.editor.base.ui.BlockEvent.OnChangeAdjustment
 import ly.img.editor.base.ui.BlockEvent.OnChangeBlendMode
 import ly.img.editor.base.ui.BlockEvent.OnChangeFinish
 import ly.img.editor.base.ui.BlockEvent.OnChangeOpacity
@@ -31,6 +33,7 @@ import ly.img.engine.AssetFloatProperty
 import ly.img.engine.AssetIntProperty
 import ly.img.engine.AssetStringProperty
 import ly.img.engine.DesignBlock
+import ly.img.engine.EffectType
 import ly.img.engine.Engine
 import ly.img.engine.UnstableEngineApi
 
@@ -105,16 +108,27 @@ fun EventsHandler.blockEvents(
 
     register<OnChangeOpacity> { engine.block.setOpacity(block, it.opacity) }
 
-    register<OnChangeProperty> {
-        it.property.keys.forEach { key ->
+    suspend fun changeProperty(
+        designBlock: DesignBlock,
+        property: Property,
+        newValue: PropertyValue,
+    ) {
+        property.keys.forEach { key ->
             onChangeProperty(
-                designBlock = it.designBlock,
-                property = it.property,
+                designBlock = designBlock,
+                property = property,
                 key = key,
-                newValue = it.newValue,
+                newValue = newValue,
                 engine = engine,
             )
         }
+    }
+
+    register<OnChangeProperty> { changeProperty(it.designBlock, it.property, it.newValue) }
+
+    register<OnChangeAdjustment> {
+        val effect = engine.block.getEffectOrCreateAndAppend(it.designBlock, EffectType.Adjustments)
+        changeProperty(effect, it.property, it.newValue)
     }
 }
 

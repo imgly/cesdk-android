@@ -149,11 +149,39 @@ internal fun Engine.transitionOverlapForDrop(
     ) {
         return ZERO
     }
+    val transition = block.getTransition(outgoing)
+    val ratio = block.getFloat(transition, "transition/maxDurationRatio").toDouble()
+
+    // A ratio up to half never meets the other transition of a clip.
+    fun other(clip: DesignBlock?): Double = if (ratio > 0.5 && clip != null) requestedTransitionDuration(clip) else 0.0
+    val siblings = block.getParent(outgoing)?.let(block::getChildren).orEmpty()
+    val previous = siblings.getOrNull(siblings.indexOf(outgoing) - 1)
     return minOf(
-        block.getDuration(block.getTransition(outgoing)).seconds,
-        block.getDuration(outgoing).seconds / 2,
-        block.getDuration(incoming).seconds / 2,
-    ).coerceAtLeast(ZERO)
+        block.getDuration(transition),
+        transitionDurationCap(block.getDuration(outgoing), ratio, other(previous)),
+        transitionDurationCap(block.getDuration(incoming), ratio, other(incoming)),
+    ).coerceAtLeast(0.0).seconds
+}
+
+/**
+ * The longest part of a clip that one of its transitions may take, as the engine computes it: [ratio] of the clip,
+ * and above half, never more than the clip leaves beside its other transition.
+ */
+internal fun transitionDurationCap(
+    clipDuration: Double,
+    ratio: Double,
+    otherTransitionDuration: Double,
+): Double {
+    val clamped = ratio.coerceIn(0.0, 1.0)
+    return minOf(clipDuration * clamped, maxOf(clipDuration * minOf(clamped, 0.5), clipDuration - otherTransitionDuration))
+}
+
+/** The requested duration of the transition that [clip] owns, or 0 without one. */
+private fun Engine.requestedTransitionDuration(clip: DesignBlock): Double {
+    if (!block.isValid(clip) || !block.supportsTransition(clip)) return 0.0
+    val transition = block.getTransition(clip)
+    if (!block.isValid(transition) || block.getType(transition) == "//ly.img.ubq/transition/none") return 0.0
+    return block.getDuration(transition)
 }
 
 /** Maps each clip on [tracks] that has a transition to the clip that follows it on its track. */

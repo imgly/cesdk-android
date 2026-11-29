@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.Divider
@@ -21,12 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import ly.img.editor.base.components.NestedSheetHeader
 import ly.img.editor.base.components.PropertyLink
 import ly.img.editor.base.components.PropertyPicker
 import ly.img.editor.base.components.PropertyStepper
+import ly.img.editor.base.components.PropertyStepperRow
 import ly.img.editor.base.components.PropertySwitch
 import ly.img.editor.base.components.SectionHeader
 import ly.img.editor.base.components.ToggleIconButton
@@ -173,18 +176,48 @@ fun FormatOptionsSheet(
                         FontUnit.PIXEL -> FontSizeRange.PIXEL
                         FontUnit.POINT -> FontSizeRange.POINT
                     }
-                    PropertyStepper(
-                        title = stringResource(R.string.ly_img_editor_sheet_format_text_label_font_size),
-                        value = uiState.fontSize,
-                        valueRange = fontSizeRange,
-                        step = 0.1F,
-                        unit = when (uiState.fontSizeUnit) {
-                            FontUnit.PIXEL -> "px"
-                            FontUnit.POINT -> "pt"
-                        },
-                        onValueChange = { onEvent(BlockEvent.OnChangeFontSize(it)) },
-                        onValueChangeFinished = { onEvent(BlockEvent.OnChangeFinish) },
-                    )
+                    val fontSizeTitle = stringResource(R.string.ly_img_editor_sheet_format_text_label_font_size)
+                    val fontSizeUnit = when (uiState.fontSizeUnit) {
+                        FontUnit.PIXEL -> "px"
+                        FontUnit.POINT -> "pt"
+                    }
+                    // Auto resizes the frame, so it needs the resize scope, and captions keep a preset frame.
+                    if (uiState.isCaption || !uiState.isArrangeResizeAllowed) {
+                        PropertyStepper(
+                            title = fontSizeTitle,
+                            value = uiState.fontSize,
+                            valueRange = fontSizeRange,
+                            step = 0.1F,
+                            unit = fontSizeUnit,
+                            onValueChange = { onEvent(BlockEvent.OnChangeFontSize(it)) },
+                            onValueChangeFinished = { onEvent(BlockEvent.OnChangeFinish) },
+                        )
+                    } else {
+                        Card(colors = UiDefaults.cardColors) {
+                            if (uiState.isAutomaticFontSizeEnabled) {
+                                PropertyValueRow(
+                                    title = fontSizeTitle,
+                                    value = stringResource(R.string.ly_img_editor_sheet_format_text_label_font_size_auto),
+                                )
+                            } else {
+                                PropertyStepperRow(
+                                    title = fontSizeTitle,
+                                    value = uiState.fontSize,
+                                    valueRange = fontSizeRange,
+                                    step = 0.1F,
+                                    unit = fontSizeUnit,
+                                    onValueChange = { onEvent(BlockEvent.OnChangeFontSize(it)) },
+                                    onValueChangeFinished = { onEvent(BlockEvent.OnChangeFinish) },
+                                )
+                            }
+                            Divider(Modifier.padding(horizontal = 16.dp))
+                            PropertySwitch(
+                                title = stringResource(R.string.ly_img_editor_sheet_format_text_label_font_size_auto),
+                                isChecked = uiState.isAutomaticFontSizeEnabled,
+                                onPropertyChange = { onEvent(BlockEvent.OnChangeAutomaticFontSize(it)) },
+                            )
+                        }
+                    }
 
                     Spacer(Modifier.height(16.dp))
                     SectionHeader(text = stringResource(R.string.ly_img_editor_sheet_format_text_label_alignment))
@@ -380,10 +413,37 @@ fun FormatOptionsSheet(
                         value = uiState.paragraphSpacing,
                         onValueChange = { onEvent(BlockEvent.OnChangeParagraphSpacing(it)) },
                         onValueChangeFinished = { onEvent(BlockEvent.OnChangeFinish) },
-                        valueRange = -0.15f..1.4f,
+                        valueRange = 0f..2.5f,
                         step = 0.01F,
                         enabled = !uiState.isTextOnPath,
                     )
+
+                    if (!uiState.isCaption) {
+                        Spacer(Modifier.height(16.dp))
+                        Card(
+                            colors = UiDefaults.cardColors,
+                        ) {
+                            PropertySwitch(
+                                title = stringResource(R.string.ly_img_editor_sheet_format_text_label_hyphenation),
+                                isChecked = uiState.isHyphenationOn,
+                                onPropertyChange = { onEvent(BlockEvent.OnChangeHyphenation(it)) },
+                            )
+                            if (uiState.isHyphenationOn) {
+                                Divider(Modifier.padding(horizontal = 16.dp))
+                                val languageOptions = remember(uiState.hyphenationLanguages, uiState.languageTag) {
+                                    hyphenationLanguageProperties(uiState.hyphenationLanguages, uiState.languageTag)
+                                }
+                                PropertyPicker(
+                                    title = stringResource(R.string.ly_img_editor_sheet_format_text_label_language),
+                                    propertyValue = languageOptions
+                                        .firstOrNull { it.value.equals(uiState.languageTag, ignoreCase = true) }
+                                        ?.value ?: uiState.languageTag,
+                                    properties = languageOptions,
+                                    onPropertyPicked = { onEvent(BlockEvent.OnChangeLanguageTag(it)) },
+                                )
+                            }
+                        }
+                    }
 
                     // UNKNOWN has no option to pick, so the picker is hidden rather than shown with nothing selected.
                     if (uiState.isArrangeResizeAllowed && !uiState.isCaption && uiState.sizeMode != SizeModeUi.UNKNOWN) {
@@ -467,6 +527,35 @@ private enum class ScreenState {
     Main,
     SelectFont,
     SelectFontWeight,
+}
+
+/** A titled row that shows [value] in place of a stepper, as one TalkBack element. */
+@Composable
+private fun PropertyValueRow(
+    title: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

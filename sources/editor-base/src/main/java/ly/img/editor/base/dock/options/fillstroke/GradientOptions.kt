@@ -10,17 +10,18 @@ import androidx.compose.ui.unit.dp
 import ly.img.editor.base.dock.options.crop.RangeInclusionType
 import ly.img.editor.base.dock.options.crop.ScalePicker
 import ly.img.editor.core.R
+import ly.img.editor.core.component.data.ConicalGradientFill
 import ly.img.editor.core.component.data.GradientFill
 import ly.img.editor.core.component.data.LinearGradientFill
 import ly.img.editor.core.ui.engine.toComposeColor
 import ly.img.engine.RGBAColor
 
 /**
- * The color rows of the first two stops of [gradient], and the angle between them for a linear gradient. The fill
+ * The color rows of the first two stops of [gradient], and its angle for a linear or conical gradient. The fill
  * section edits the fill of a block with it, and the stroke section the fill that paints the stroke.
  *
  * @param onColorSelected called with the index of the stop and its new color.
- * @param onRotationChange called with the new angle of a linear gradient, in degrees.
+ * @param onRotationChange called with the new angle of a linear or conical gradient, in degrees.
  * @param onChangeFinish called when a change is done and needs an undo step.
  * @param openColorPicker called with the index of the stop whose color picker opens.
  */
@@ -55,9 +56,17 @@ internal fun GradientOptions(
     }
 
     StopColorOptions(0)
-    if (gradient is LinearGradientFill) {
-        // `gradientRotation` is public and reads 0..360, so only the ruler shows −180..180, as iOS and the Web editor do.
-        val angle = gradient.gradientRotation.let { if (it > 180f) it - 360f else it }
+    // A radial gradient has no direction.
+    val rotation = when (gradient) {
+        is LinearGradientFill -> gradient.gradientRotation
+        is ConicalGradientFill -> gradient.gradientRotation
+        else -> null
+    }
+    if (rotation != null) {
+        // `gradientRotation` of a linear gradient is public and reads 0..360, so only the ruler shows −180..180, as iOS
+        // and the Web editor do. A conical angle from the API can lie outside one turn.
+        val turn = ((rotation % 360f) + 360f) % 360f
+        val angle = if (turn > 180f) turn - 360f else turn
         Divider(Modifier.padding(horizontal = 16.dp))
         ScalePicker(
             contentDescription = stringResource(R.string.ly_img_editor_sheet_fill_stroke_accessibility_label_gradient_angle),

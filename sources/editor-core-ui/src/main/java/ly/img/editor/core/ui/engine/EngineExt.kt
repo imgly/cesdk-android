@@ -52,7 +52,7 @@ fun Engine.getCurrentPage(): DesignBlock = scene.getCurrentPage() ?: getPage(0)
 
 fun Engine.getScene(): DesignBlock = block.findByType(DesignBlockType.Scene).first()
 
-fun Engine.getStackOrNull(): DesignBlock? = block.findByType(DesignBlockType.Stack).firstOrNull()
+fun Engine.getStackOrNull(): DesignBlock? = scene.get()?.takeIf { scene.getAutoLayout(it) != null }
 
 fun Engine.getCamera(): DesignBlock = block.findByType(DesignBlockType.Camera).first()
 
@@ -166,7 +166,7 @@ private val CMYK_PROFILE_ERRORS = setOf(EngineErrorCode.COLOR_PROFILE_NOT_LOADED
 fun BlockApi.getFillType(designBlock: DesignBlock): FillType? = if (!this.supportsFill(designBlock)) {
     null
 } else {
-    FillType.get(this.getType(this.getFill(designBlock)))
+    this.getFill(designBlock)?.let { FillType.get(this.getType(it)) }
 }
 
 /**
@@ -176,7 +176,7 @@ fun BlockApi.getFillType(designBlock: DesignBlock): FillType? = if (!this.suppor
  * @return if the block is looping.
  */
 fun BlockApi.isFillLooping(designBlock: DesignBlock): Boolean = if (this.supportsFill(designBlock)) {
-    this.getFill(designBlock).let { this.supportsPlaybackControl(it) && this.isLooping(it) }
+    this.getFill(designBlock)?.let { this.supportsPlaybackControl(it) && this.isLooping(it) } ?: false
 } else {
     false
 }
@@ -203,7 +203,7 @@ fun Engine.getFill(designBlock: DesignBlock): Fill? = if (!block.supportsFill(de
             SolidFill(rgbaColor.toComposeColor())
         }
 
-        else -> getGradientFill(block.getFill(designBlock))
+        else -> block.getFill(designBlock)?.let { getGradientFill(it) }
     }
 }
 
@@ -239,6 +239,8 @@ private fun Engine.getGradientFill(fill: DesignBlock): GradientFill? {
             centerX = block.getFloat(fill, "fill/gradient/conical/centerPointX"),
             centerY = block.getFloat(fill, "fill/gradient/conical/centerPointY"),
             colorStops = colorStops,
+            // The editor's scenes keep the default angle unit, radians.
+            gradientRotation = Math.toDegrees(block.getFloat(fill, "fill/gradient/conical/angle").toDouble()).toFloat(),
         )
     }
 }

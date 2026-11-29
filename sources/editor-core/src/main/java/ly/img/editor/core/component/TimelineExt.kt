@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import ly.img.camera.core.CaptureMedia
 import ly.img.editor.core.R
 import ly.img.editor.core.component.data.unsafeLazy
+import ly.img.editor.core.configuration.isSideBySideAsState
 import ly.img.editor.core.configuration.remember
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.iconpack.AddAudio
@@ -163,6 +164,7 @@ fun Timeline.Button.rememberPlayPause(builder: Timeline.ButtonBuilder.() -> Unit
                         ?.takeIf { minDuration == null || it >= minDuration }
                     val pageDuration = block.getDuration(page).seconds
                     val playbackDuration = maxDuration?.coerceAtMost(pageDuration) ?: pageDuration
+                    if (playbackDuration <= Duration.ZERO) return@run
                     if (block.getPlaybackTime(page).seconds >= playbackDuration) {
                         block.setPlaybackTime(page, 0.0)
                     }
@@ -233,6 +235,9 @@ val Timeline.Button.Id.toggleExpanded by unsafeLazy {
 /**
  * A composable helper function that creates and remembers a [Timeline] header button that expands and
  * collapses the timeline.
+ * The button is never visible while the editor shows [ly.img.editor.core.configuration.EditorLayout.SIDE_BY_SIDE],
+ * where the timeline is always expanded, even when [builder] sets `visible` or `id`. The expanded state keeps its
+ * value for the stacked layout.
  * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
  *
  * @param builder the builder lambda to override the default builder.
@@ -268,6 +273,12 @@ fun Timeline.Button.rememberToggleExpanded(builder: Timeline.ItemBuilder.() -> U
             }
         }
         builder()
+        // Wrapped after builder(), otherwise a builder that sets `visible` brings the button back side by side.
+        val builderVisible = visible
+        visible = {
+            val isSideBySide by editorContext.isSideBySideAsState()
+            builderVisible(this) && !isSideBySide
+        }
     }
 
 /**

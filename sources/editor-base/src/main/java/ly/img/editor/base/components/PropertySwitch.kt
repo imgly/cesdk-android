@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import ly.img.editor.core.theme.surface1
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.utils.ifTrue
 
 @Composable
@@ -27,7 +27,7 @@ fun PropertySwitch(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface1)
+            .background(UiDefaults.cardColor)
             .ifTrue(enabled) {
                 clickable { onPropertyChange(isChecked.not()) }
             }

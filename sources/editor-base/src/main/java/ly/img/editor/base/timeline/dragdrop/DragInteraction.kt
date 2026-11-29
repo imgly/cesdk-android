@@ -7,6 +7,7 @@ import ly.img.editor.base.timeline.clip.Clip
 import ly.img.editor.base.timeline.clip.ClipType
 import ly.img.editor.base.timeline.state.TimelineState
 import ly.img.editor.base.timeline.state.TimelineZoomState
+import ly.img.editor.base.timeline.track.Track
 import ly.img.editor.base.timeline.track.sortedClips
 import ly.img.engine.DesignBlock
 import kotlin.time.Duration
@@ -76,16 +77,11 @@ internal fun recomputeDragPreview(
         is DropZone.ExistingTrack -> {
             val targetTrack = zone.track
             val sortedSiblings = updatedSortedSiblings[targetTrack.id] ?: emptyList()
-            val idx = insertIndex(
-                clips = sortedSiblings,
-                excluding = null,
-                pointerTime = pointerTime,
-            )
             val backgroundTrackId = timelineState.dataSource.backgroundTrack.id
             val isBgTarget = targetTrack.id == backgroundTrackId
-            val slot = computeTrackDropSlot(
+            val slot = computeExistingTrackDropSlot(
                 sortedSiblings = sortedSiblings,
-                insertIndex = idx,
+                pointerTime = pointerTime,
                 desiredStart = desiredStart,
                 dragged = clip,
                 isBackgroundTarget = isBgTarget,
@@ -106,28 +102,19 @@ internal fun recomputeDragPreview(
                 // slide per tick because it lives on `DropTarget`, not in this map.
                 // Same applies to `slot.effectiveDuration`.
                 //
-                // Use `slot.insertIndex` (clamped at locked walls in bg, equal to `idx` in fg).
+                // Use `slot.insertIndex` (clamped at locked walls in bg, equal to the pointer's index in fg).
                 val prevCascadeKey = (ctx.dropTarget as? DropTarget.ExistingTrack)
                     ?.let { it.trackId to it.insertIndex }
                 val newCascadeKey = targetTrack.id to slot.insertIndex
                 if (prevCascadeKey != newCascadeKey) {
                     timelineState.dragDrop.overrides.clear()
-                    val cascade = if (isBgTarget) {
-                        computeBackgroundDropOverrides(
+                    timelineState.dragDrop.overrides.putAll(
+                        computeExistingTrackDropCascade(
                             sortedSiblings = sortedSiblings,
-                            insertIndex = slot.insertIndex,
-                            dropStart = slot.dropStart,
-                            draggedDuration = slot.effectiveDuration,
-                        )
-                    } else {
-                        computeDropOverrides(
-                            sortedSiblings = sortedSiblings,
-                            insertIndex = slot.insertIndex,
-                            dropStart = slot.dropStart,
-                            draggedDuration = slot.effectiveDuration,
-                        )
-                    }
-                    timelineState.dragDrop.overrides.putAll(cascade)
+                            slot = slot,
+                            isBackgroundTarget = isBgTarget,
+                        ),
+                    )
                 }
                 slot.toTarget(trackId = targetTrack.id, draggedDuration = clip.rawDuration)
             }
@@ -179,10 +166,59 @@ private fun captureTargetSiblings(
 ): Map<String, List<Clip>> {
     val target = (zone as? DropZone.ExistingTrack)?.track ?: return ctx.targetSortedSiblings
     if (target.id in ctx.targetSortedSiblings) return ctx.targetSortedSiblings
-    return ctx.targetSortedSiblings + (
-        target.id to target.clips
-            .filter { it.id != draggedId }
-            .sortedBy { it.timeOffset }
+    return ctx.targetSortedSiblings + (target.id to sortedSiblings(target, draggedId))
+}
+
+/** The clips of [track] other than [draggedId], by start time. */
+internal fun sortedSiblings(
+    track: Track,
+    draggedId: DesignBlock,
+): List<Clip> = track.clips
+    .filter { it.id != draggedId }
+    .sortedBy { it.timeOffset }
+
+/**
+ * Where [dragged] lands among [sortedSiblings] of an existing track, for a pointer at [pointerTime] and a dragged
+ * clip drawn from [desiredStart]. Returns `null` for a rejected drop, see [computeTrackDropSlot].
+ */
+internal fun computeExistingTrackDropSlot(
+    sortedSiblings: List<Clip>,
+    pointerTime: Duration,
+    desiredStart: Duration,
+    dragged: Clip,
+    isBackgroundTarget: Boolean,
+    isBackgroundSource: Boolean,
+): DropSlot? = computeTrackDropSlot(
+    sortedSiblings = sortedSiblings,
+    insertIndex = insertIndex(
+        clips = sortedSiblings,
+        excluding = null,
+        pointerTime = pointerTime,
+    ),
+    desiredStart = desiredStart,
+    dragged = dragged,
+    isBackgroundTarget = isBackgroundTarget,
+    isBackgroundSource = isBackgroundSource,
+)
+
+/** The preview start of each clip of [sortedSiblings] that a drop at [slot] shifts. */
+internal fun computeExistingTrackDropCascade(
+    sortedSiblings: List<Clip>,
+    slot: DropSlot,
+    isBackgroundTarget: Boolean,
+): Map<DesignBlock, Duration> = if (isBackgroundTarget) {
+    computeBackgroundDropOverrides(
+        sortedSiblings = sortedSiblings,
+        insertIndex = slot.insertIndex,
+        dropStart = slot.dropStart,
+        draggedDuration = slot.effectiveDuration,
+    )
+} else {
+    computeDropOverrides(
+        sortedSiblings = sortedSiblings,
+        insertIndex = slot.insertIndex,
+        dropStart = slot.dropStart,
+        draggedDuration = slot.effectiveDuration,
     )
 }
 

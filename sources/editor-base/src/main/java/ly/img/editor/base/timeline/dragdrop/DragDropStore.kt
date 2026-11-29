@@ -61,23 +61,12 @@ class DragDropStore(
      */
     internal val candidatesSortedByY: List<DropCandidate> by derivedStateOf {
         val draggedClip = draggedClip ?: return@derivedStateOf emptyList()
-        // Only trust frames that intersect the visible viewport — drops stale frames
-        // (e.g. published once during AnimatedVisibility expand), pinned source tracks
-        // pushed past the edge by auto-scroll, and prefetch-buffer items just outside
-        // the visible range. Skipped while the viewport is still zero-sized (not yet
-        // published), so the first drag isn't blocked waiting for layout.
-        val viewport = verticalViewportFrame
-        val viewportValid = viewport.height > 0f
-        foregroundTracks()
-            .mapIndexedNotNull { index, track ->
-                val frame = _trackFrames[track.id] ?: return@mapIndexedNotNull null
-                if (viewportValid && (frame.bottom <= viewport.top || frame.top >= viewport.bottom)) {
-                    return@mapIndexedNotNull null
-                }
-                if (!isTypeCompatible(draggedClip, track)) return@mapIndexedNotNull null
-                DropCandidate(track = track, tracksIndex = index, frame = frame)
-            }
-            .sortedBy { it.frame.top }
+        dropCandidatesSortedByY(
+            tracks = foregroundTracks(),
+            trackFrames = _trackFrames,
+            viewport = verticalViewportFrame,
+            draggedClip = draggedClip,
+        )
     }
 
     private val _trackFrames = mutableStateMapOf<String, Rect>()
@@ -187,4 +176,32 @@ class DragDropStore(
     fun removeTrackFrame(id: String) {
         _trackFrames.remove(id)
     }
+}
+
+/**
+ * The [tracks] that can take [draggedClip], each with its frame from [trackFrames], ascending by `frame.top`. A track
+ * with no frame, a frame outside [viewport], or an incompatible clip type is left out.
+ */
+internal fun dropCandidatesSortedByY(
+    tracks: List<Track>,
+    trackFrames: Map<String, Rect>,
+    viewport: Rect,
+    draggedClip: Clip,
+): List<DropCandidate> {
+    // Only trust frames that intersect the visible viewport — drops stale frames
+    // (e.g. published once during AnimatedVisibility expand), pinned source tracks
+    // pushed past the edge by auto-scroll, and prefetch-buffer items just outside
+    // the visible range. Skipped while the viewport is still zero-sized (not yet
+    // published), so the first drag isn't blocked waiting for layout.
+    val viewportValid = viewport.height > 0f
+    return tracks
+        .mapIndexedNotNull { index, track ->
+            val frame = trackFrames[track.id] ?: return@mapIndexedNotNull null
+            if (viewportValid && (frame.bottom <= viewport.top || frame.top >= viewport.bottom)) {
+                return@mapIndexedNotNull null
+            }
+            if (!isTypeCompatible(draggedClip, track)) return@mapIndexedNotNull null
+            DropCandidate(track = track, tracksIndex = index, frame = frame)
+        }
+        .sortedBy { it.frame.top }
 }

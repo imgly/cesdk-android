@@ -691,10 +691,10 @@ fun CanvasMenu.Companion.DefaultDecoration(
                     val verticalPaddingPx = verticalPadding.roundToPx()
                     val horizontalPaddingPx = horizontalPadding.roundToPx()
                     val x = selectedBlockRect.centerX().dp.roundToPx() - width / 2
-                    val minX = constraints.minWidth + horizontalPaddingPx
-                    val maxX = constraints.maxWidth - width - horizontalPaddingPx
+                    val minX = constraints.minWidth + horizontalPaddingPx + editorState.insets.left.roundToPx()
+                    val maxX = constraints.maxWidth - width - horizontalPaddingPx - editorState.insets.right.roundToPx()
                     // minX > maxX if the allocated horizontal size of the canvas menu is larger than the screen size
-                    val constrainedX = if (minX > maxX) horizontalPaddingPx else x.coerceIn(minX, maxX)
+                    val constrainedX = if (minX > maxX) minX else x.coerceIn(minX, maxX)
 
                     // Preference order -
                     // 1. Top

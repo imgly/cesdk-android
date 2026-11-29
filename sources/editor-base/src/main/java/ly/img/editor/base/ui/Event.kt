@@ -11,6 +11,7 @@ import ly.img.editor.base.timeline.clip.Clip
 import ly.img.editor.base.timeline.dragdrop.DropTarget
 import ly.img.editor.core.EditorScope
 import ly.img.editor.core.UnstableEditorApi
+import ly.img.editor.core.configuration.EditorLayout
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.library.data.UploadAssetSourceType
@@ -124,6 +125,20 @@ interface Event : EditorEvent {
         val heightDp: Float,
     ) : Event
 
+    /**
+     * The configured layout, which the view model resolves for the editor size and publishes as
+     * [ly.img.editor.core.state.EditorState.layout]. [EditorLayout.SIDE_BY_SIDE] says where it resolves to stacked.
+     *
+     * @param layout the value of [ly.img.editor.core.configuration.EditorConfiguration.layout].
+     * @param isRtl whether the layout direction is right to left, which puts the column on the left.
+     * @param hasBottomPanel whether [ly.img.editor.core.configuration.EditorConfiguration.bottomPanel] is set and visible.
+     */
+    data class OnLayoutChange(
+        val layout: EditorLayout,
+        val isRtl: Boolean,
+        val hasBottomPanel: Boolean,
+    ) : Event
+
     data class OnInspectorBarSizeChange(
         val widthDp: Float,
         val heightDp: Float,
@@ -136,6 +151,15 @@ interface Event : EditorEvent {
     data object OnPause : Event
 
     data class OnAddPage(
+        val index: Int,
+    ) : Event
+
+    data class OnAddPageFromTemplate(
+        val index: Int,
+    ) : Event
+
+    data class OnInsertPageTemplate(
+        val templateUri: Uri,
         val index: Int,
     ) : Event
 
@@ -328,6 +352,19 @@ interface BlockEvent : Event {
         val enabled: Boolean,
     ) : BlockEvent
 
+    data class OnChangeHyphenation(
+        val enabled: Boolean,
+    ) : BlockEvent
+
+    /** Turns on fitting the font size to a fixed frame, or turns it off and lets the frame height grow again. */
+    data class OnChangeAutomaticFontSize(
+        val enabled: Boolean,
+    ) : BlockEvent
+
+    data class OnChangeLanguageTag(
+        val languageTag: String,
+    ) : BlockEvent
+
     data object OnBoldToggle : BlockEvent
 
     data object OnItalicToggle : BlockEvent
@@ -335,6 +372,9 @@ interface BlockEvent : Event {
     data object OnUnderlineToggle : BlockEvent
 
     data object OnStrikethroughToggle : BlockEvent
+
+    /** Inserts a soft hyphen at the text cursor of the edited text, in place of its selection. */
+    data object OnInsertSoftHyphen : BlockEvent
 
     data class OnChangeHorizontalAlignment(
         val alignment: HorizontalAlignment,
@@ -438,6 +478,15 @@ interface BlockEvent : Event {
         val property: Property,
         val newValue: PropertyValue,
     ) : BlockEvent
+
+    /**
+     * Sets [property] of the adjustments effect of [designBlock], and appends the effect first when the block has none.
+     */
+    data class OnChangeAdjustment(
+        val designBlock: DesignBlock,
+        val property: Property,
+        val newValue: PropertyValue,
+    ) : BlockEvent
     // endregion
 
     // region Crop Events
@@ -478,6 +527,10 @@ interface BlockEvent : Event {
     data class OnPlaybackSpeedChange(
         val speed: Float,
     ) : BlockEvent
+
+    data class OnPlaybackReversedChange(
+        val reversed: Boolean,
+    ) : BlockEvent
     // endregion
 
     // region Volume Events
@@ -506,9 +559,13 @@ interface BlockEvent : Event {
         val duration: Duration,
     ) : BlockEvent
 
-    /** [duration] is a drawn timeline value, as [Clip] holds it: without the transition trims. */
+    /**
+     * [duration] is a drawn timeline value, as [Clip] holds it: without the transition trims. [trimOffset], when set, is
+     * the new trim offset: the trailing edge of a reversed clip shows the trim start, so its drag moves the trim offset.
+     */
     data class OnUpdateDuration(
         val duration: Duration,
+        val trimOffset: Duration? = null,
     ) : BlockEvent
 
     object OnSplit : BlockEvent

@@ -137,7 +137,7 @@ private fun Engine.getPlaybackControlBlock(designBlock: DesignBlock): DesignBloc
     block.supportsPlaybackControl(designBlock) -> designBlock
     block.supportsFill(designBlock) -> {
         val fill = block.getFill(designBlock)
-        if (block.supportsPlaybackControl(fill)) {
+        if (fill != null && block.supportsPlaybackControl(fill)) {
             fill
         } else {
             null
@@ -541,7 +541,7 @@ private fun Engine.canSeparateAudio(designBlock: DesignBlock): Boolean = runCatc
     ) {
         return@runCatching false
     }
-    val fill = block.getFill(designBlock)
+    val fill = block.getFill(designBlock) ?: return@runCatching false
     // Above 3x the video plays no audio, so it has no audio to separate.
     if (block.isForceMuted(fill)) return@runCatching false
     if (!block.isAVResourceLoaded(fill)) return@runCatching true
@@ -815,7 +815,7 @@ internal fun ly.img.engine.Color.toComposeColor(engine: Engine): Color {
 private fun BlockApi.getFillType(designBlock: DesignBlock): FillType? = if (!this.supportsFill(designBlock)) {
     null
 } else {
-    FillType.get(this.getType(this.getFill(designBlock)))
+    this.getFill(designBlock)?.let { FillType.get(this.getType(it)) }
 }
 
 /**
@@ -848,7 +848,7 @@ internal fun Engine.getFill(designBlock: DesignBlock): Fill? = if (!block.suppor
         }
 
         FillType.LinearGradient, FillType.RadialGradient, FillType.ConicalGradient ->
-            getGradientFill(block.getFill(designBlock))
+            getGradientFill(block.getFill(designBlock)!!)
 
         // Image fill and Video fill are not supported yet
         else -> null
@@ -881,6 +881,7 @@ private fun Engine.getGradientFill(fill: DesignBlock): GradientFill? = when (Fil
         centerX = block.getFloat(fill, "fill/gradient/conical/centerPointX"),
         centerY = block.getFloat(fill, "fill/gradient/conical/centerPointY"),
         colorStops = getSrgbGradientColorStops(fill),
+        gradientRotation = Math.toDegrees(block.getFloat(fill, "fill/gradient/conical/angle").toDouble()).toFloat(),
     )
 
     else -> null
@@ -1137,7 +1138,8 @@ fun InspectorBar.Button.rememberMoveAsClip(builder: InspectorBar.ButtonBuilder.(
                     editorContext.selection.type != DesignBlockType.Caption &&
                     editorContext.selection.parentDesignBlock.let {
                         it != null && editorContext.engine.isBackgroundTrack(it).not()
-                    }
+                    } &&
+                    editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "layer/move")
             }
         }
         vectorIcon = { IconPack.AsClip }
@@ -1173,7 +1175,8 @@ fun InspectorBar.Button.rememberMoveAsOverlay(builder: InspectorBar.ButtonBuilde
                 editorContext.selection.type != DesignBlockType.Audio &&
                     editorContext.selection.parentDesignBlock.let {
                         it != null && editorContext.engine.isBackgroundTrack(it)
-                    }
+                    } &&
+                    editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "layer/move")
             }
         }
         vectorIcon = { IconPack.AsOverlay }
@@ -1595,7 +1598,7 @@ fun InspectorBar.Button.rememberShape(builder: InspectorBar.ButtonBuilder.() -> 
                     editorContext.engine.block.isAllowedByScope(designBlock, "shape/change") &&
                     run {
                         val shapeType = if (editorContext.engine.block.supportsShape(designBlock)) {
-                            ShapeType.get(editorContext.engine.block.getType(editorContext.engine.block.getShape(designBlock)))
+                            editorContext.engine.block.getShape(designBlock)?.let { ShapeType.get(editorContext.engine.block.getType(it)) }
                         } else {
                             null
                         }

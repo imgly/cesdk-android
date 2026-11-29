@@ -15,6 +15,7 @@ import kotlin.time.Duration.Companion.seconds
  * is drawn above it — so the ordering is a correctness invariant, not a cosmetic one.
  */
 class CaptionLaneOrderingTest {
+    // @requirement(video-captions/caption-order-and-lane/lane-stays-on-top)
     @Test
     fun `the caption lane stays topmost when a foreground track is added after it`() {
         val dataSource = TimelineDataSource()
@@ -41,6 +42,7 @@ class CaptionLaneOrderingTest {
         assertSame(replacement, dataSource.captionTrack)
     }
 
+    // @requirement(video-captions/caption-order-and-lane/lane-stays-on-top)
     @Test
     fun `a replaced caption lane still keeps foreground tracks below it`() {
         val dataSource = TimelineDataSource()

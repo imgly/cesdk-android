@@ -2,6 +2,7 @@ package ly.img.camera.preview
 
 import android.util.Log
 import android.view.Surface
+import androidx.annotation.VisibleForTesting
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -43,7 +44,8 @@ internal class CameraState(
 
     var isReady by mutableStateOf(false)
 
-    private var camera: Camera? = null
+    var camera: Camera? = null
+        @VisibleForTesting set
     private var cameraProvider: ProcessCameraProvider? = null
     private var lifecycleOwner: LifecycleOwner? = null
 
@@ -68,12 +70,13 @@ internal class CameraState(
     /**
      * Only populated when [captureType] != [CaptureType.Video] AND the device supports the
      * (Preview + VideoCapture + ImageCapture) combination. Otherwise `null` so callers
-     * (e.g. `PhotoCapture`) can fail loud instead of triggering a runtime CameraX exception.
+     * (e.g. `CameraXCaptureSource`) can fail loud instead of triggering a runtime CameraX exception.
      */
     var imageCaptureUseCase: ImageCapture? = null
         private set
 
     fun toggleCamera() {
+        if (cameraProvider?.hasCamera(selectorFor(!showFrontCamera)) == false) return
         showFrontCamera = !showFrontCamera
         if (showFrontCamera) {
             cameraFlash = false
@@ -128,7 +131,9 @@ internal class CameraState(
         val cameraProvider = cameraProvider ?: return
         val lifecycleOwner = lifecycleOwner ?: return
         cameraProvider.unbindAll()
-        val cameraSelector = if (showFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        // Some devices have only one camera, so use the other camera when the requested one is missing.
+        if (!cameraProvider.hasCamera(selectorFor(showFrontCamera))) showFrontCamera = !showFrontCamera
+        val cameraSelector = selectorFor(showFrontCamera)
 
         val allUseCases: Array<UseCase> = listOfNotNull(
             previewUseCase,
@@ -158,18 +163,12 @@ internal class CameraState(
 
     private fun initUseCases() {
         val cameraProvider = cameraProvider ?: return
-        val frontCameraInfo = cameraProvider.getCameraInfo(CameraSelector.DEFAULT_FRONT_CAMERA)
-        val backCameraInfo = cameraProvider.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)
-
-        val frontVideoCapabilities = Recorder.getVideoCapabilities(frontCameraInfo)
-        val backVideoCapabilities = Recorder.getVideoCapabilities(backCameraInfo)
-        val isVideoStabilisationSupported =
-            frontVideoCapabilities.isStabilizationSupported && backVideoCapabilities.isStabilizationSupported
-
-        val frontPreviewCapabilities = Preview.getPreviewCapabilities(frontCameraInfo)
-        val backPreviewCapabilities = Preview.getPreviewCapabilities(backCameraInfo)
-        val isPreviewStabilisationSupported =
-            frontPreviewCapabilities.isStabilizationSupported && backPreviewCapabilities.isStabilizationSupported
+        // getCameraInfo throws for a missing camera, so query only the cameras the device has.
+        val cameraInfos = listOf(CameraSelector.DEFAULT_FRONT_CAMERA, CameraSelector.DEFAULT_BACK_CAMERA)
+            .filter { cameraProvider.hasCamera(it) }
+            .map { cameraProvider.getCameraInfo(it) }
+        val isVideoStabilisationSupported = cameraInfos.all { Recorder.getVideoCapabilities(it).isStabilizationSupported }
+        val isPreviewStabilisationSupported = cameraInfos.all { Preview.getPreviewCapabilities(it).isStabilizationSupported }
 
         previewUseCase = previewBuilder
             .setTargetRotation(previewRotation)
@@ -182,6 +181,9 @@ internal class CameraState(
         }
         imageCaptureUseCase = if (captureType == CaptureType.Video) null else imageCaptureBuilder.build()
     }
+
+    private fun selectorFor(frontCamera: Boolean) =
+        if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
 
     companion object {
         private const val TAG = "CameraState"

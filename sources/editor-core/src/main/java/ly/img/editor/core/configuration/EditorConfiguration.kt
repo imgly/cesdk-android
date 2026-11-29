@@ -38,7 +38,46 @@ data class EditorConfiguration(
     val canvasMenu: EditorComponent<*>?,
     val bottomPanel: EditorComponent<*>?,
     val overlay: EditorComponent<*>?,
+    val layout: EditorLayout = EditorLayout.STACKED,
 ) {
+    /**
+     * Keeps the constructor of earlier releases, which have no [layout], so the editor uses [EditorLayout.STACKED].
+     */
+    constructor(
+        onCreate: (suspend EditorScope.() -> Unit)?,
+        onLoaded: (suspend EditorScope.() -> Unit)?,
+        onExport: (suspend EditorScope.() -> Unit)?,
+        onClose: (suspend EditorScope.() -> Unit)?,
+        onEvent: (EditorScope.(EditorEvent) -> Unit)?,
+        onUpload: (suspend EditorScope.(AssetDefinition, UploadAssetSourceType) -> AssetDefinition)?,
+        onError: (suspend EditorScope.(Throwable) -> Unit)?,
+        colorPalette: List<Color>?,
+        assetLibrary: AssetLibrary?,
+        dock: EditorComponent<*>?,
+        navigationBar: EditorComponent<*>?,
+        inspectorBar: EditorComponent<*>?,
+        canvasMenu: EditorComponent<*>?,
+        bottomPanel: EditorComponent<*>?,
+        overlay: EditorComponent<*>?,
+    ) : this(
+        onCreate = onCreate,
+        onLoaded = onLoaded,
+        onExport = onExport,
+        onClose = onClose,
+        onEvent = onEvent,
+        onUpload = onUpload,
+        onError = onError,
+        colorPalette = colorPalette,
+        assetLibrary = assetLibrary,
+        dock = dock,
+        navigationBar = navigationBar,
+        inspectorBar = inspectorBar,
+        canvasMenu = canvasMenu,
+        bottomPanel = bottomPanel,
+        overlay = overlay,
+        layout = EditorLayout.STACKED,
+    )
+
     @Stable
     companion object
 }
@@ -172,6 +211,14 @@ open class EditorConfigurationBuilder {
     open var colorPalette: ScopedProperty<EditorScope, List<Color>?>? = null
 
     /**
+     * How the editor arranges the canvas and the editing controls. Check [EditorLayout] for the options, and
+     * [EditorLayout.SIDE_BY_SIDE] for the editors that it applies to.
+     * When no configuration in the chain sets it, the editor uses [EditorLayout.STACKED].
+     * The editor follows a new value at once, so a compose state read here switches the layout live.
+     */
+    open var layout: ScopedProperty<EditorScope, EditorLayout>? = null
+
+    /**
      * The configuration of the [AssetLibrary]. Check the documentation of [AssetLibrary] for more details.
      */
     open var assetLibrary: ScopedProperty<EditorScope, AssetLibrary?>? = null
@@ -209,6 +256,8 @@ open class EditorConfigurationBuilder {
     /**
      * The configuration of the component that is displayed as a fixed bottom panel at the bottom of the editor, just above the [dock].
      * For example, it can be used if you want to render a timeline in a video editor via [ly.img.editor.core.component.Timeline].
+     * Where [EditorLayout.SIDE_BY_SIDE] applies, the panel and the dock form the trailing column.
+     * Without a visible bottom panel, the editor stays stacked.
      */
     open var bottomPanel: ScopedProperty<EditorScope, EditorComponent<*>?>? = null
 
@@ -259,6 +308,7 @@ open class EditorConfigurationBuilder {
         val finalCanvasMenu = if (canvasMenu != null) canvasMenu?.invoke(scope) else parentConfiguration?.canvasMenu
         val finalBottomPanel = if (bottomPanel != null) bottomPanel?.invoke(scope) else parentConfiguration?.bottomPanel
         val finalOverlay = if (overlay != null) overlay?.invoke(scope) else parentConfiguration?.overlay
+        val finalLayout = if (layout != null) layout?.invoke(scope) else parentConfiguration?.layout
         return remember(
             finalOnCreate,
             finalOnLoaded,
@@ -275,6 +325,7 @@ open class EditorConfigurationBuilder {
             finalCanvasMenu,
             finalBottomPanel,
             finalOverlay,
+            finalLayout,
             parentConfiguration,
         ) {
             EditorConfiguration(
@@ -293,6 +344,7 @@ open class EditorConfigurationBuilder {
                 canvasMenu = finalCanvasMenu,
                 bottomPanel = finalBottomPanel,
                 overlay = finalOverlay,
+                layout = finalLayout ?: EditorLayout.STACKED,
             )
         }
     }

@@ -243,13 +243,9 @@ object SystemGalleryPermission {
                 }
             }
             partialAccess -> {
-                val hasSelectionForMimeType = selectedForMimeTypes(mimeTypes).isNotEmpty()
-                if (hasSelectionForMimeType) {
-                    updateMode(Mode.SELECTED)
-                } else {
-                    updateMode(Mode.UNDECIDED)
-                }
-                hasSelectionForMimeType
+                // The media store returns only the media that the user allowed, so the gallery may query it.
+                updateMode(Mode.SELECTED)
+                true
             }
             else -> {
                 updateMode(Mode.DENIED)

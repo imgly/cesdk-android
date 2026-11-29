@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ly.img.editor.core.ui.GradientCard
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.iconpack.None
 import ly.img.editor.core.ui.library.components.LibraryImageCard
@@ -68,6 +69,7 @@ fun SimpleSelectableAssetList(
         modifier = modifier
             .fillMaxWidth()
             .wrapContentHeight(),
+        color = UiDefaults.sheetColor,
     ) {
         LazyRow(
             modifier = Modifier

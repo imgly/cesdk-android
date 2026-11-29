@@ -19,7 +19,7 @@ import ly.img.editor.compose.foundation.combinedClickable
 import ly.img.editor.core.R
 import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.Plus
-import ly.img.editor.core.theme.surface3
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.library.getMeta
 import ly.img.editor.core.ui.library.state.WrappedAsset
 import ly.img.editor.core.ui.utils.fontFamily
@@ -49,7 +49,7 @@ internal fun TextAssetContent(
             Box(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.extraSmall)
-                    .background(MaterialTheme.colorScheme.surface3)
+                    .background(UiDefaults.controlOnSheetColor)
                     .size(24.dp),
             ) {
                 Icon(

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -61,7 +62,9 @@ internal class VoiceOverRecordSegmentRecorder {
             record.release()
             return false
         }
-        writingJob = scope.launch(Dispatchers.IO) {
+        // A child of the caller's job with no other element of its context, so the loop that never suspends runs on IO
+        // even when that context wraps every dispatch, as Compose's test rule does.
+        writingJob = CoroutineScope(Dispatchers.IO + scope.coroutineContext.job).launch {
             FileOutputStream(outputFile).use { fos ->
                 val buffer = ByteArray(bufferSize)
                 while (isActive && active.get()) {

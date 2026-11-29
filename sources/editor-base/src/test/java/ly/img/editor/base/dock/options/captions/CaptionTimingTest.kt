@@ -12,6 +12,7 @@ import kotlin.math.abs
 class CaptionTimingTest {
     // region Split
 
+    // @requirement(video-captions/split-captions/split-at-cursor)
     @Test
     fun `split divides the duration in proportion to the text`() {
         val (left, right) = CaptionTiming.splitDurations(totalDuration = 4.0, leftLength = 3, totalLength = 12)
@@ -19,6 +20,7 @@ class CaptionTimingTest {
         assertEquals(3.0, right, EPSILON)
     }
 
+    // @requirement(video-captions/split-captions/split-at-cursor)
     @Test
     fun `the two halves always tile the original exactly`() {
         // A length that does not divide evenly is where a second proportional computation would drift.
@@ -46,6 +48,7 @@ class CaptionTimingTest {
     // endregion
     // region Split at the playhead
 
+    // @requirement(video-captions/split-captions/split-at-playhead)
     @Test
     fun `the playhead offset is the inverse of the duration split`() {
         val start = 2.0
@@ -77,6 +80,7 @@ class CaptionTimingTest {
         assertEquals(3, CaptionTiming.splitOffsetAtTime(textLength = 5, start = 0.0, duration = 4.0, playhead = 2.0))
     }
 
+    // @requirement(video-captions/split-captions/split-at-playhead)
     @Test
     fun `the word snap moves the cut away from the proportional offset`() {
         // Why a playhead split cannot take its duration from the character ratio: the snap routinely lands
@@ -117,6 +121,7 @@ class CaptionTimingTest {
     // endregion
     // region Word gap snapping
 
+    // @requirement(video-captions/split-captions/split-at-playhead)
     @Test
     fun `a split snaps to the position after a space`() {
         assertEquals(6, CaptionTiming.wordBoundary("hello world again", nearestTo = 8))
@@ -133,11 +138,13 @@ class CaptionTimingTest {
         assertEquals(2, CaptionTiming.wordBoundary("a b c", nearestTo = 3))
     }
 
+    // @requirement(video-captions/split-captions/split-at-playhead)
     @Test
     fun `text with no gaps falls back to the target`() {
         assertEquals(8, CaptionTiming.wordBoundary("supercalifragilistic", nearestTo = 8))
     }
 
+    // @requirement(video-captions/split-captions/emoji-kept-whole)
     @Test
     fun `a gapless fallback never lands inside a grapheme cluster`() {
         // Every odd offset is mid-surrogate-pair, and there is no gap to snap to.
@@ -175,6 +182,7 @@ class CaptionTimingTest {
         }
     }
 
+    // @requirement(video-captions/split-captions/split-declines-safely)
     @Test
     fun `a caption with nothing to divide has no split offset`() {
         for (text in listOf("", "a", "😀", "👩‍💻")) {
@@ -194,11 +202,13 @@ class CaptionTimingTest {
     // endregion
     // region Split texts
 
+    // @requirement(video-captions/split-captions/split-at-cursor)
     @Test
     fun `an offset divides the text in two`() {
         assertEquals("hello" to " world", CaptionTiming.splitTexts("hello world", 5))
     }
 
+    // @requirement(video-captions/split-captions/split-declines-safely)
     @Test
     fun `an offset with an empty side is refused`() {
         assertNull(CaptionTiming.splitTexts("hello", 0))
@@ -212,6 +222,7 @@ class CaptionTimingTest {
         assertNull(CaptionTiming.splitTexts("hello", 6))
     }
 
+    // @requirement(video-captions/split-captions/emoji-kept-whole)
     @Test
     fun `an offset inside a grapheme cluster is refused`() {
         assertNull(CaptionTiming.splitTexts("a😀b", 2))
@@ -221,6 +232,7 @@ class CaptionTimingTest {
     // endregion
     // region Merge
 
+    // @requirement(video-captions/manage-caption-list/merge-with-previous)
     @Test
     fun `merging spans from the previous start to the current end`() {
         // [0-2] and [3-5] with a gap between them merge into [0-5], swallowing the gap.
@@ -257,6 +269,7 @@ class CaptionTimingTest {
         assertEquals(5.0, duration, EPSILON)
     }
 
+    // @requirement(video-captions/manage-caption-list/merge-with-previous)
     @Test
     fun `merged text joins with a single space`() {
         assertEquals("Hello world", CaptionTiming.mergedText("Hello", "world"))
@@ -332,6 +345,7 @@ class CaptionTimingTest {
         assertTrue(CaptionTiming.isGraphemeBoundary("", 0))
     }
 
+    // @requirement(video-captions/split-captions/emoji-kept-whole)
     @Test
     fun `a split inside a single user-perceived character is refused`() {
         // Surrogate pair, combining mark, ZWJ sequence, regional-indicator flag.
@@ -351,11 +365,13 @@ class CaptionTimingTest {
     // endregion
     // region splitClearsFloor
 
+    // @requirement(video-captions/split-captions/split-declines-safely)
     @Test
     fun `a cut too close to the start is refused`() {
         assertFalse(CaptionTiming.splitClearsFloor(totalDuration = 1.0, leftDuration = 0.025))
     }
 
+    // @requirement(video-captions/split-captions/split-declines-safely)
     @Test
     fun `a cut too close to the end is refused`() {
         assertFalse(CaptionTiming.splitClearsFloor(totalDuration = 1.0, leftDuration = 0.975))
@@ -372,6 +388,7 @@ class CaptionTimingTest {
         assertTrue(CaptionTiming.splitClearsFloor(totalDuration = total, leftDuration = MINIMUM_CAPTION_DURATION_SECONDS))
     }
 
+    // @requirement(video-captions/split-captions/split-declines-safely)
     @Test
     fun `a caption too short for two halves is refused wherever it is cut`() {
         val total = MINIMUM_CAPTION_DURATION_SECONDS

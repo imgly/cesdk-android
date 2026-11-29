@@ -34,6 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +49,7 @@ import ly.img.editor.core.R
 import ly.img.editor.core.library.AssetType
 import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.ui.GradientCard
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.iconpack.None
 import ly.img.editor.core.ui.library.components.LibraryImageCard
@@ -194,6 +202,7 @@ fun CustomAssetList(
             .height(136.dp)
             .fillMaxWidth()
             .wrapContentHeight(),
+        color = UiDefaults.sheetColor,
     ) {
         LazyRow(
             modifier = Modifier
@@ -266,7 +275,32 @@ class ItemContentPayload(
 ) : LazyItemScope by scope
 
 val ItemContent: @Composable ItemContentPayload.() -> Unit = {
-    Column {
+    val select = {
+        when {
+            wrappedAsset == null -> onAssetSelected(null)
+            isSelected -> onAssetReselected(wrappedAsset)
+            else -> onAssetSelected(wrappedAsset)
+        }
+    }
+    val longPress = { onAssetLongClick(wrappedAsset) }
+    // One node per tile with the caption, the selection and the card's actions, so a screen reader announces the tile
+    // that a double-tap activates. The card handles touch but leaves its semantics to the tile.
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            role = Role.Button
+            selected = isSelected
+            onClick {
+                select()
+                true
+            }
+            if (wrappedAsset != null) {
+                onLongClick {
+                    longPress()
+                    true
+                }
+            }
+        },
+    ) {
         Column(
             modifier = Modifier
                 .width(88.dp)
@@ -278,8 +312,10 @@ val ItemContent: @Composable ItemContentPayload.() -> Unit = {
                     selectedIcon = null,
                 ) {
                     GradientCard(
-                        modifier = Modifier.size(80.dp),
-                        onClick = { onAssetSelected(null) },
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clearAndSetSemantics { },
+                        onClick = select,
                         onLongClick = { },
                     ) {
                         Icon(
@@ -299,16 +335,12 @@ val ItemContent: @Composable ItemContentPayload.() -> Unit = {
                     selectedIconTint = Color.White,
                 ) {
                     LibraryImageCard(
-                        modifier = Modifier.width(80.dp),
+                        modifier = Modifier
+                            .width(80.dp)
+                            .clearAndSetSemantics { },
                         uri = thumbnail(wrappedAsset),
-                        onClick = {
-                            if (isSelected) {
-                                onAssetReselected(wrappedAsset)
-                            } else {
-                                onAssetSelected(wrappedAsset)
-                            }
-                        },
-                        onLongClick = { onAssetLongClick(wrappedAsset) },
+                        onClick = select,
+                        onLongClick = longPress,
                         contentPadding = AssetLibraryUiConfig.contentPadding(assetType),
                         contentScale = AssetLibraryUiConfig.contentScale(assetType),
                         tintImages = AssetLibraryUiConfig.shouldTintImages(assetType),
@@ -321,7 +353,12 @@ val ItemContent: @Composable ItemContentPayload.() -> Unit = {
                 .width(88.dp)
                 .padding(start = 4.dp, end = 4.dp),
             textAlign = TextAlign.Center,
-            text = wrappedAsset?.asset?.label ?: stringResource(R.string.ly_img_editor_asset_library_label_none),
+            // An asset without a label gets no caption, so that a screen reader does not read it as None.
+            text = if (wrappedAsset == null) {
+                stringResource(R.string.ly_img_editor_asset_library_label_none)
+            } else {
+                wrappedAsset.asset.label.orEmpty()
+            },
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

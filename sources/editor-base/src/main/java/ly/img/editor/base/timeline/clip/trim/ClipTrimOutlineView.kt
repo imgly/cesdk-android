@@ -46,7 +46,7 @@ fun ClipTrimOutlineView(
                         zoomState.toPx(clip.duration) - realtimeWidth
                     }
                     IntOffset(
-                        x = (-zoomState.toPx(clip.trimOffset) - extraOffset).roundToInt(),
+                        x = (-zoomState.toPx(hiddenAtLeadingEdge(clip)) - extraOffset).roundToInt(),
                         y = 0,
                     )
                 }

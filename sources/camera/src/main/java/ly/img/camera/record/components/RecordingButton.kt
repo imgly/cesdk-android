@@ -35,11 +35,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import ly.img.camera.core.R
 import ly.img.editor.compose.foundation.gestures.detectTapGestures
 import ly.img.editor.core.theme.LocalExtendedColorScheme
 import kotlin.time.Duration
@@ -245,6 +252,7 @@ internal fun RecordingButton(
     )
 
     val localView = LocalView.current
+    val shutterDescription = stringResource(R.string.ly_img_camera_button_shutter)
 
     // `pointerInput(enabled)` only re-runs when `enabled` flips, so the gesture-detector closure
     // would otherwise capture the *initial* callback identities — fine for pure-Photo and pure-Video
@@ -262,6 +270,11 @@ internal fun RecordingButton(
                 .align(Alignment.Center)
                 .size(canvasSize)
                 .padding(paddingAnimation)
+                .semantics {
+                    contentDescription = shutterDescription
+                    role = Role.Button
+                    if (!enabled) disabled()
+                }
                 .pointerInput(enabled, behavesAsPhoto) {
                     if (!enabled) return@pointerInput
 

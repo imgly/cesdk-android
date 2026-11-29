@@ -36,6 +36,7 @@ class TimelineCuesTest {
         assertEquals(cues, AutoCaptionsGenerator.timelineCues(listOf(block(cues, timeOffset = 0.0))))
     }
 
+    // @requirement(video-captions/generate-captions-automatically/generate-follows-clip-timing)
     @Test
     fun `an offset shifts both endpoints`() {
         val cues = listOf(SubtitleCue(1.0, 2.5, "a"))
@@ -57,6 +58,7 @@ class TimelineCuesTest {
         )
     }
 
+    // @requirement(video-captions/generate-captions-automatically/generate-follows-clip-timing)
     @Test
     fun `the trim window drops cues outside it and rebases the rest`() {
         // A clip trimmed to source [2, 5) placed at timeline 10: source [1, 1.5) is entirely before the in-point,
@@ -120,6 +122,7 @@ class TimelineCuesTest {
         )
     }
 
+    // @requirement(video-captions/generate-captions-automatically/generate-follows-clip-timing)
     @Test
     fun `playback speed scales the trim window and the cue durations`() {
         // Source [4, 12) at 2x is reported as trim offset 2 and length 4, placed at timeline 10. The source-2 cue
@@ -146,6 +149,7 @@ class TimelineCuesTest {
 
     // region Source ranking
 
+    // @requirement(video-captions/generate-captions-automatically/generate-prefers-voiceover-speech)
     @Test
     fun `a voiceover suppresses the video cues it speaks over`() {
         // A 60s video with its own audio and a voiceover recorded over seconds 10-20, narrating for the first
@@ -169,6 +173,7 @@ class TimelineCuesTest {
         )
     }
 
+    // @requirement(video-captions/generate-captions-automatically/generate-prefers-voiceover-speech)
     @Test
     fun `a voiceover gives up the stretches it is silent for`() {
         // The reported gap. A voiceover clip runs from 10 to 40 but the narrator only speaks for its first second,
@@ -249,6 +254,7 @@ class TimelineCuesTest {
         )
     }
 
+    // @requirement(video-captions/generate-captions-automatically/generate-prefers-voiceover-speech)
     @Test
     fun `a video outranks a music track playing under it`() {
         // A song's transcribed lyrics must not displace the dialogue of the clip they play under.
@@ -271,6 +277,7 @@ class TimelineCuesTest {
         )
     }
 
+    // @requirement(video-captions/generate-captions-automatically/generate-prefers-voiceover-speech)
     @Test
     fun `two overlapping clips of equal rank are resolved by timeline position`() {
         // The earlier clip wins the moments it is speaking; the later one still captions what it says outside

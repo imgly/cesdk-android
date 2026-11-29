@@ -5,6 +5,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.library.data.UploadAssetSourceType
 import ly.img.editor.core.ui.AnyComposable
+import ly.img.editor.core.ui.library.state.WrappedAsset
 import ly.img.editor.core.ui.library.util.LibraryEvent
 import ly.img.engine.DesignBlock
 
@@ -18,11 +19,12 @@ fun AddLibrarySheet(
     showAnyComposable: (AnyComposable) -> Unit,
     launchGetContent: (String, UploadAssetSourceType, DesignBlock?) -> Unit,
     launchCamera: (Boolean, DesignBlock?) -> Unit,
+    onAssetClick: ((WrappedAsset) -> Unit)? = null,
 ) {
     val viewModel = viewModel<LibraryViewModel>()
     LibraryCategorySheet(
         libraryCategory = libraryCategory,
-        onAssetClick = { wrappedAsset ->
+        onAssetClick = onAssetClick ?: { wrappedAsset ->
             viewModel.onEvent(
                 LibraryEvent.OnAddAsset(
                     wrappedAsset = wrappedAsset,

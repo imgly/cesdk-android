@@ -123,7 +123,8 @@ fun EventsHandler.timelineEvents(
     ) {
         val durationInSeconds = duration.toDouble(DurationUnit.SECONDS)
         engine.block.setDuration(clip.id, durationInSeconds)
-        if (clip.clipType == ClipType.Audio || clip.clipType == ClipType.Video) {
+        // A looping clip keeps its trim and repeats it for the whole duration, as on the web.
+        if (clip.trimLengthFollowsDuration && !clip.isLooping) {
             engine.block.setTrimLength(clip.trimmableId, durationInSeconds)
         }
     }
@@ -235,8 +236,8 @@ fun EventsHandler.timelineEvents(
             setTimeOffset(selectedBlock, (it.timeOffset - timing.trim.lead).coerceAtLeast(ZERO))
         }
         // `OnUpdateTrim` is called in general for updating timeOffset, trimOffset, and duration simultaneously
-        // Don't update trimOffset if the clip doesn't support trimming
-        if (selectedClip.allowsTrimming) {
+        // Don't update trimOffset if the clip doesn't support trimming. A looping clip keeps its trim, as in `setDuration`.
+        if (selectedClip.allowsTrimming && !selectedClip.isLooping) {
             setTrimOffset(selectedClip.trimmableId, it.trimOffset)
         }
         // The engine joins the clip to the clip before it again when its duration changes, so push the clips before a
@@ -250,6 +251,9 @@ fun EventsHandler.timelineEvents(
 
     register<BlockEvent.OnUpdateDuration> {
         val selectedClip = checkNotNull(timelineState.selectedClip)
+        if (it.trimOffset != null && selectedClip.allowsTrimming) {
+            setTrimOffset(selectedClip.trimmableId, it.trimOffset)
+        }
         setDuration(selectedClip, engine.transitionTrimCaps(selectedClip.id).timing(it.duration).rawDuration)
         packAndPersistSiblings(selectedClip)
         engine.editor.addUndoStep()

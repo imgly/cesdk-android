@@ -23,9 +23,8 @@ import ly.img.camera.core.CameraConfiguration
 import ly.img.camera.core.CaptureType
 import ly.img.camera.core.R
 import ly.img.camera.preview.CameraState
-import ly.img.camera.record.PhotoCapture
+import ly.img.camera.record.CameraXCaptureSource
 import ly.img.camera.record.RecordingManager
-import ly.img.camera.record.VideoRecorder
 import ly.img.camera.record.components.CameraDock
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -57,8 +56,11 @@ class CameraDockLayoutTest {
                     allowExceedingMaxDuration = false,
                     photoClipDuration = configuration.photoClipDuration,
                     coroutineScope = scope,
-                    videoRecorder = VideoRecorder({ error("No recording in this test") }, { error("No file in this test") }),
-                    photoCapture = PhotoCapture({ null }, { error("No file in this test") }),
+                    captureSource = CameraXCaptureSource(
+                        videoCaptureProvider = { error("No recording in this test") },
+                        imageCaptureProvider = { null },
+                        filesDirProvider = { error("No file in this test") },
+                    ),
                     recordingGeometryProvider = { error("No recording in this test") },
                 ).apply {
                     enable()

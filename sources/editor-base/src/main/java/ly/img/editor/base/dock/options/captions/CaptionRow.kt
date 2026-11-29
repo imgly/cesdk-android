@@ -44,8 +44,7 @@ import ly.img.editor.core.iconpack.Delete
 import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.Merge
 import ly.img.editor.core.iconpack.Plus
-import ly.img.editor.core.theme.surface1
-import ly.img.editor.core.theme.surface3
+import ly.img.editor.core.ui.UiDefaults
 import kotlin.math.roundToInt
 
 /**
@@ -146,7 +145,7 @@ internal fun CaptionRow(
                 .fillMaxWidth()
                 .heightIn(min = captionRowMinHeight)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surface1, shape)
+                .background(UiDefaults.cardColor, shape)
                 .then(
                     if (isSelected) {
                         Modifier.border(
@@ -233,7 +232,7 @@ private fun CaptionRowActions(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.background(MaterialTheme.colorScheme.surface3),
+        modifier = modifier.background(UiDefaults.controlOnSheetColor),
         horizontalArrangement = Arrangement.End,
     ) {
         if (hasPreviousCaption) {

@@ -257,8 +257,7 @@ internal object AutoCaptionsGenerator {
         engine: Engine,
     ): Boolean {
         if (!engine.block.supportsFill(block)) return false
-        val fill = engine.block.getFill(block)
-        if (!engine.block.isValid(fill)) return false
+        val fill = engine.block.getFill(block) ?: return false
         if (FillType.getOrNull(engine.block.getType(fill)) !is FillType.Video) return false
         // A block without a kind has nothing to exclude, but getKind throws for it.
         return runCatching { engine.block.getKind(block) }.getOrNull() != ANIMATED_STICKER_KIND
@@ -325,7 +324,7 @@ internal object AutoCaptionsGenerator {
         destination: File,
     ): BlockAudio? {
         if (!engine.block.supportsFill(block)) return null
-        val fill = engine.block.getFill(block)
+        val fill = engine.block.getFill(block) ?: return null
         if (!isAudible(fill, engine)) return null
         engine.block.forceLoadAVResource(fill)
         if (engine.block.getAudioTrackCountFromVideo(fill) <= 0) return null

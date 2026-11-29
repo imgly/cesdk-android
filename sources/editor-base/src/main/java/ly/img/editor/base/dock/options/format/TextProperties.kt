@@ -9,6 +9,7 @@ import ly.img.editor.core.ui.iconpack.AutoSize
 import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.iconpack.Textautoheight
 import ly.img.editor.core.ui.iconpack.Textfixedsize
+import java.util.Locale
 
 enum class SizeModeUi {
     ABSOLUTE,
@@ -65,4 +66,21 @@ fun getSubFamilyString(subFamily: String): String {
         return subFamily
     }
     return stringResource(subFamilyStringResource)
+}
+
+/**
+ * One option per tag in [languages], named in the device language. A [current] tag outside the list gets an option
+ * too, so the picker does not show an empty value. A name that repeats carries its tag, such as "German (de-1901)".
+ */
+fun hyphenationLanguageProperties(
+    languages: List<String>,
+    current: String,
+): List<PropertyOption<String>> {
+    val tags = if (current.isEmpty() || languages.any { it.equals(current, ignoreCase = true) }) languages else languages + current
+    val names = tags.map { Locale.forLanguageTag(it).getDisplayName(Locale.getDefault()).ifEmpty { it } }
+    return tags.mapIndexed { index, tag ->
+        val name = names[index]
+        val text = if (names.count { it == name } > 1) "$name ($tag)" else name
+        PropertyOption(text = PropertyText.Raw(text), value = tag)
+    }
 }

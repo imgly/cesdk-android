@@ -26,6 +26,7 @@ class CaptionTrimBoundsTest {
         assertEquals(6.seconds, bounds.leadingMax)
     }
 
+    // @requirement(video-captions/caption-order-and-lane/trim-stops-at-neighbour)
     @Test
     fun `the trailing edge stops at the next caption's start`() {
         val bounds = boundsForMiddleCaption(
@@ -90,6 +91,7 @@ class CaptionTrimBoundsTest {
         assertEquals(pivot.duration, bounds.trailingMax)
     }
 
+    // @requirement(video-captions/adjust-caption-timing/caption-trim-floor)
     @Test
     fun `a caption trims against a sub-second floor`() {
         // Spoken lines routinely last well under a second, so the generic one-second floor would

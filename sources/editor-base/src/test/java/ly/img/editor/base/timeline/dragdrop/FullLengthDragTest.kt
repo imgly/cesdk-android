@@ -27,6 +27,7 @@ class FullLengthDragTest {
     private val partners = releaseTransitionTrim(listOf(p, d, n, e), d.id)
     private val siblings = listOf(p, n, e).map { clip -> partners[clip.id]?.let(clip::withReleasedTrim) ?: clip }
 
+    // @requirement(clip-transitions/transition-and-timeline-edits/full-length-while-dragged)
     @Test
     fun `the partners of a dragged clip show the ends they share with it at full length`() {
         assertEquals(setOf(p.id, n.id), partners.keys)
@@ -50,6 +51,7 @@ class FullLengthDragTest {
         assertEquals(5.seconds, shown.duration)
     }
 
+    // @requirement(clip-transitions/transition-and-timeline-edits/full-length-while-dragged)
     @Test
     fun `a dragged clip takes its slot and pushes its neighbours at its full duration`() {
         val slot = checkNotNull(

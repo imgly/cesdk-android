@@ -6,7 +6,6 @@ import ly.img.editor.core.ui.engine.Scope
 import ly.img.editor.core.ui.engine.dpToCanvasUnit
 import ly.img.editor.core.ui.engine.getCamera
 import ly.img.editor.core.ui.engine.getPage
-import ly.img.editor.core.ui.engine.getStackOrNull
 import ly.img.editor.core.ui.engine.isCaptionTrack
 import ly.img.editor.core.ui.engine.overrideAndRestore
 import ly.img.engine.BlockApi
@@ -14,6 +13,7 @@ import ly.img.engine.DesignBlock
 import ly.img.engine.DesignBlockType
 import ly.img.engine.Engine
 import ly.img.engine.PositionMode
+import ly.img.engine.SceneAutoLayoutDirection
 
 fun Engine.setClearColor(color: Color) {
     editor.setSettingColor("clearColor", color.toEngineColor())
@@ -86,6 +86,7 @@ private fun Engine.getReorderableChildren(
 
 fun Engine.duplicate(designBlock: DesignBlock) {
     val duplicateBlock = block.duplicate(designBlock)
+    placeAudioCopyAboveTheOriginal(original = designBlock, copy = duplicateBlock)
     if (!block.isTransformLocked(designBlock)) {
         val positionModeX = block.getPositionXMode(designBlock)
         val positionModeY = block.getPositionYMode(designBlock)
@@ -107,6 +108,21 @@ fun Engine.duplicate(designBlock: DesignBlock) {
     block.setSelected(designBlock, false)
     block.setSelected(duplicateBlock, true)
     editor.addUndoStep()
+}
+
+/**
+ * The timeline shows the audio rows in the order of the page children, the first one on top, so a copy of an audio
+ * clip moves in front of the original to show directly above it. The engine places the copy after the original.
+ * Audio inside a track stays there: a track holds its clips in one row.
+ */
+private fun Engine.placeAudioCopyAboveTheOriginal(
+    original: DesignBlock,
+    copy: DesignBlock,
+) {
+    if (block.getType(original) != DesignBlockType.Audio.key) return
+    val parent = block.getParent(original) ?: return
+    if (block.getType(parent) != DesignBlockType.Page.key) return
+    block.insertChild(parent, copy, block.getChildren(parent).indexOf(original))
 }
 
 fun Engine.delete(designBlock: DesignBlock) {
@@ -182,8 +198,8 @@ fun Engine.zoomToSelectedText(
 }
 
 fun Engine.showPage(index: Int) {
-    getStackOrNull()?.let { stack ->
-        block.setEnum(stack, "stack/axis", LayoutAxis.Depth.name)
+    scene.get()?.takeIf { scene.getAutoLayout(it) != null }?.let {
+        scene.setAutoLayout(it, SceneAutoLayoutDirection.DEPTH)
     }
     scene.getPages().forEachIndexed { idx, page ->
         overrideAndRestore(page, Scope.LayerVisibility) {
@@ -199,11 +215,46 @@ fun BlockApi.getPlaybackControlBlock(designBlock: DesignBlock): DesignBlock? = w
     supportsPlaybackControl(designBlock) -> designBlock
     supportsFill(designBlock) -> {
         val fill = getFill(designBlock)
-        if (supportsPlaybackControl(fill)) {
+        if (fill != null && supportsPlaybackControl(fill)) {
             fill
         } else {
             null
         }
     }
     else -> null
+}
+
+private const val PLAYBACK_REVERSED = "playback/reversed"
+
+/**
+ * Whether [playbackBlock] plays its trimmed range backwards, or null when its medium has no direction. Video fills, GIF,
+ * APNG and Lottie included, and audio blocks have one; a page has playback control but no direction.
+ */
+internal fun BlockApi.getPlaybackReversed(playbackBlock: DesignBlock): Boolean? =
+    if (PLAYBACK_REVERSED in findAllProperties(playbackBlock)) {
+        getBoolean(playbackBlock, PLAYBACK_REVERSED)
+    } else {
+        null
+    }
+
+internal fun BlockApi.setPlaybackReversed(
+    playbackBlock: DesignBlock,
+    reversed: Boolean,
+) = setBoolean(playbackBlock, PLAYBACK_REVERSED, reversed)
+
+/**
+ * @return the duration of [designBlock] at 1x, in seconds. A speed change sets the duration to the trim length of
+ * [playbackBlock] divided by the speed, and a scene can save a shorter duration, so the trim length decides once the
+ * resource has loaded.
+ */
+fun BlockApi.getFullSpeedDuration(
+    designBlock: DesignBlock,
+    playbackBlock: DesignBlock,
+): Double {
+    val duration = if (supportsTrim(playbackBlock) && isAVResourceLoaded(playbackBlock)) {
+        getTrimLength(playbackBlock)
+    } else {
+        getDuration(designBlock)
+    }
+    return duration * getPlaybackSpeed(playbackBlock)
 }

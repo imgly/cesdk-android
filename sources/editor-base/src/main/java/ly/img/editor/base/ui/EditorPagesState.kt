@@ -11,6 +11,9 @@ import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.iconpack.Delete
 import ly.img.editor.core.iconpack.Duplicate
 import ly.img.editor.core.iconpack.Resize
+import ly.img.editor.core.library.AssetType
+import ly.img.editor.core.library.LibraryContent
+import ly.img.editor.core.library.data.AssetSourceType
 import ly.img.editor.core.sheet.SheetType
 import ly.img.editor.core.state.EditorViewMode
 import ly.img.editor.core.ui.iconpack.Addpage
@@ -28,6 +31,7 @@ data class EditorPagesState(
     val pages: List<Page>,
     val dockOptions: List<DockOption>,
     val pageAspectRatio: Float,
+    val pageTemplateSourceIds: List<String>,
 ) {
     val selectedPageIndex: Int by lazy {
         pages.indexOfFirst { it.block == selectedPage.block }
@@ -114,6 +118,45 @@ fun EditorPagesState.copy(updatedPage: EditorPagesState.Page): EditorPagesState 
     return copy(selectedPage = newSelectedPage, pages = newPages)
 }
 
+const val PAGE_TEMPLATE_MIME_TYPE = "application/ubq-page-template"
+
+/**
+ * Returns the ids of the asset sources in [sourceIds] whose [supportedMimeTypes] include [PAGE_TEMPLATE_MIME_TYPE].
+ */
+internal fun findPageTemplateSources(
+    sourceIds: List<String>,
+    supportedMimeTypes: (String) -> List<String>,
+): List<String> = sourceIds.filter { PAGE_TEMPLATE_MIME_TYPE in supportedMimeTypes(it) }
+
+/**
+ * The library content of the page-template sheet: a grid for one source, otherwise one section per source.
+ */
+internal fun pageTemplateLibraryContent(sourceIds: List<String>): LibraryContent {
+    val titleRes = R.string.ly_img_editor_asset_library_title_page_templates
+    val single = sourceIds.singleOrNull()
+    if (single != null) {
+        return LibraryContent.Grid(titleRes = titleRes, sourceType = AssetSourceType(single), assetType = AssetType.Image)
+    }
+    return LibraryContent.Sections(
+        titleRes = titleRes,
+        sections = sourceIds.map {
+            LibraryContent.Section(titleRes = titleRes, sourceTypes = listOf(AssetSourceType(it)), assetType = AssetType.Image)
+        },
+    )
+}
+
+/**
+ * Inserts the picked page template with [insert] and closes the sheet with [close], so a second tap adds no page.
+ */
+internal fun onPageTemplatePicked(
+    uri: String?,
+    insert: (String) -> Unit,
+    close: () -> Unit,
+) {
+    uri?.let(insert)
+    close()
+}
+
 private fun createEditorPagesState(
     sessionId: Int,
     engine: Engine,
@@ -132,18 +175,20 @@ private fun createEditorPagesState(
                 EditorEvent.SetViewMode(EditorViewMode.Edit()),
             ),
         ).let(::add)
-        EditorPagesState.DockOption(
-            titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_move_up,
-            icon = EditorIcon.Vector(IconPack.Moveup),
-            enabled = selectedPageIndex != 0,
-            actions = listOf(BlockEvent.OnBackwardNonSelected(selectedPageBlock)),
-        ).let(::add)
-        EditorPagesState.DockOption(
-            titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_move_down,
-            icon = EditorIcon.Vector(IconPack.Movedown),
-            enabled = selectedPageIndex != pages.lastIndex,
-            actions = listOf(BlockEvent.OnForwardNonSelected(selectedPageBlock)),
-        ).let(::add)
+        if (pages.size > 1) {
+            EditorPagesState.DockOption(
+                titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_move_up,
+                icon = EditorIcon.Vector(IconPack.Moveup),
+                enabled = selectedPageIndex != 0,
+                actions = listOf(BlockEvent.OnBackwardNonSelected(selectedPageBlock)),
+            ).let(::add)
+            EditorPagesState.DockOption(
+                titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_move_down,
+                icon = EditorIcon.Vector(IconPack.Movedown),
+                enabled = selectedPageIndex != pages.lastIndex,
+                actions = listOf(BlockEvent.OnForwardNonSelected(selectedPageBlock)),
+            ).let(::add)
+        }
         EditorPagesState.DockOption(
             titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_add_page,
             icon = EditorIcon.Vector(IconPack.Addpage),
@@ -185,5 +230,8 @@ private fun createEditorPagesState(
         pages = pages,
         dockOptions = dockOptions,
         pageAspectRatio = pageAspectRatio,
+        pageTemplateSourceIds = findPageTemplateSources(engine.asset.findAllSources()) {
+            engine.asset.getSourceSupportedMimeTypes(it)
+        },
     )
 }

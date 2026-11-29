@@ -120,8 +120,8 @@ fun FillStrokeOptionsSheet(
                                     )
                                 }
 
-                                // A radial or conical gradient from a scene or the API shows its stop colors, without the
-                                // angle that only a linear gradient has.
+                                // A radial or conical gradient from a scene or the API shows its stop colors, and a
+                                // linear or conical one its angle.
                                 is GradientFill -> {
                                     GradientOptions(
                                         gradient = fillState,

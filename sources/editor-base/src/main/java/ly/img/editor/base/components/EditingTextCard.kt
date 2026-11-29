@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.iconpack.Listbullet
 import ly.img.editor.core.ui.iconpack.Listnumber
 import ly.img.editor.core.ui.iconpack.Lowercasing
+import ly.img.editor.core.ui.iconpack.SoftHyphen
 import ly.img.editor.core.ui.iconpack.TextSubscript
 import ly.img.editor.core.ui.iconpack.TextSuperscript
 import ly.img.editor.core.ui.iconpack.Uppercasing
@@ -105,6 +107,7 @@ private fun FormattingRow(
             TextCaseButton(uiState, onEvent)
             TextListStyleButton(uiState, onEvent)
             TextScriptStyleButton(uiState, onEvent)
+            SoftHyphenButton(onEvent)
         }
 
         // Scrim that fades the scrolling row into the surface colour just
@@ -431,6 +434,19 @@ private fun TextScriptStyleButton(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun SoftHyphenButton(onEvent: (EditorEvent) -> Unit) {
+    IconButton(
+        onClick = { onEvent(BlockEvent.OnInsertSoftHyphen) },
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+    ) {
+        Icon(
+            IconPack.SoftHyphen,
+            contentDescription = stringResource(R.string.ly_img_editor_edit_text_button_insert_soft_hyphen),
+        )
     }
 }
 

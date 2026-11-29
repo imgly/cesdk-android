@@ -38,7 +38,7 @@ data class AnimationUiState(
             designBlock: DesignBlock,
             engine: Engine,
             group: String,
-            animationDesignBlock: DesignBlock,
+            animationDesignBlock: DesignBlock?,
             locale: String,
         ): TabItem<Category> {
             val animations = engine.asset.findAssets(
@@ -69,16 +69,19 @@ data class AnimationUiState(
                     sourceId = ANIMATIONS_SOURCE_ID,
                     group = group,
                     animations = animations,
-                    selectedAnimation = animationType?.let {
-                        DesignBlockWithProperties(
-                            designBlock = animationDesignBlock,
-                            objectType = animationType,
-                            properties = selectedAnimation.payload.properties?.toPropertyAndValueList(
-                                engine = engine,
-                                sourceId = ANIMATIONS_SOURCE_ID,
-                                asset = selectedAnimation,
-                            ).orEmpty(),
-                            // legacy way. Delete it when decision is 100% made regarding the desired approach.
+                    selectedAnimation = if (animationDesignBlock == null) {
+                        null
+                    } else {
+                        animationType?.let {
+                            DesignBlockWithProperties(
+                                designBlock = animationDesignBlock,
+                                objectType = animationType,
+                                properties = selectedAnimation.payload.properties?.toPropertyAndValueList(
+                                    engine = engine,
+                                    sourceId = ANIMATIONS_SOURCE_ID,
+                                    asset = selectedAnimation,
+                                ).orEmpty(),
+                                // legacy way. Delete it when decision is 100% made regarding the desired approach.
 //                            properties = selectedAnimation.payload.properties?.let {
 //                                animationType.getAvailableProperties().combineWithValues(
 //                                    engine = engine,
@@ -87,8 +90,9 @@ data class AnimationUiState(
 //                                    guidance = it,
 //                                )
 //                            }.orEmpty(),
-                            asset = selectedAnimation,
-                        )
+                                asset = selectedAnimation,
+                            )
+                        }
                     },
                     thumbnailsBaseUri = thumbnailsBaseUri,
                 ),

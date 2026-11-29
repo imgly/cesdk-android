@@ -56,7 +56,7 @@ import ly.img.editor.core.R
 import ly.img.editor.core.iconpack.ArrowBack
 import ly.img.editor.core.iconpack.Close
 import ly.img.editor.core.iconpack.ExpandMore
-import ly.img.editor.core.theme.surface3
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.iconpack.Search
 import ly.img.editor.core.ui.library.state.AssetLibraryUiState
@@ -257,8 +257,8 @@ private fun SearchTextField(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     shape: Shape = MaterialTheme.shapes.extraLarge,
     colors: TextFieldColors = TextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surface3,
-        unfocusedContainerColor = MaterialTheme.colorScheme.surface3,
+        focusedContainerColor = UiDefaults.controlOnSheetColor,
+        unfocusedContainerColor = UiDefaults.controlOnSheetColor,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
     ),

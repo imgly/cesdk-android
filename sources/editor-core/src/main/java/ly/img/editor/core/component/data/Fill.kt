@@ -134,6 +134,11 @@ data class ConicalGradientFill(
      * The list of all the color stops of the gradient. Check the documentation of [GradientColorStop] for more information.
      */
     override val colorStops: List<GradientColorStop>,
+    /**
+     * The start of the sweep in degrees, clockwise from 3 o'clock, as [LinearGradientFill.gradientRotation] counts the
+     * direction of a linear gradient.
+     */
+    val gradientRotation: Float = 0f,
 ) : GradientFill
 
 internal fun RGBAColor.toComposeColor(): Color = Color(

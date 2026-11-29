@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ly.img.editor.base.engine.getPlaybackControlBlock
+import ly.img.editor.base.engine.getPlaybackReversed
 import ly.img.editor.base.engine.isParentBackgroundTrack
 import ly.img.editor.base.timeline.clip.Clip
 import ly.img.editor.base.timeline.clip.ClipType
@@ -232,7 +233,7 @@ class TimelineState(
         wasPending: Boolean,
     ): Boolean = when (clipType) {
         ClipType.Audio -> engine.block.getState(designBlock) is BlockState.Pending
-        ClipType.Video -> if (engine.block.getState(engine.block.getFill(designBlock)) is BlockState.Pending) {
+        ClipType.Video -> if (engine.block.getFill(designBlock)?.let { engine.block.getState(it) } is BlockState.Pending) {
             wasPending
         } else {
             engine.block.getState(designBlock) is BlockState.Pending
@@ -608,10 +609,9 @@ class TimelineState(
         val isLiveBufferRecording = isVoiceOver && isBufferAudio
 
         val allowsTrimming = engine.block.supportsTrim(trimmableId)
-        val playbackSpeed =
-            engine.block.getPlaybackControlBlock(designBlock)
-                ?.let(engine.block::getPlaybackSpeed)
-                ?: 1f
+        val playbackControlBlock = engine.block.getPlaybackControlBlock(designBlock)
+        val playbackSpeed = playbackControlBlock?.let(engine.block::getPlaybackSpeed) ?: 1f
+        val isReversed = playbackControlBlock?.let { engine.block.getPlaybackReversed(it) } == true
 
         val trimOffset = if (allowsTrimming && !isLiveBufferRecording) {
             // The trimOffset isn't known until the resource has loaded
@@ -660,6 +660,7 @@ class TimelineState(
         }
 
         val allowsSelecting = engine.block.isAllowedByScope(designBlock, Scope.EditorSelect)
+        val allowsMoving = engine.block.isAllowedByScope(designBlock, Scope.LayerMove)
         val hasAudioResource = clipType == ClipType.Audio && audioFileUri.isNotBlank()
         val anyAnimationBlock = engine.block.getInAnimation(designBlock).takeIf { engine.block.isValid(it) }
             ?: engine.block.getOutAnimation(designBlock).takeIf { engine.block.isValid(it) }
@@ -683,12 +684,15 @@ class TimelineState(
             rawTimeOffset = rawTimeOffset,
             allowsTrimming = allowsTrimming,
             allowsSelecting = allowsSelecting,
+            allowsMoving = allowsMoving,
             trimOffset = trimOffset,
             isMuted = isMuted,
             volume = volume,
             isInBackgroundTrack = isInBackgroundTrack,
             hasLoaded = hasLoaded,
-            isLooping = isLooping,
+            // An audio block has no fill and loops itself.
+            isLooping = isLooping || (clipType == ClipType.Audio && engine.block.isLooping(designBlock)),
+            isReversed = isReversed,
             hasAnimation = anyAnimationBlock != null,
             isLiveBufferRecording = isLiveBufferRecording,
             isPending = isPending(designBlock, clipType, wasPending = existingClip?.isPending == true),

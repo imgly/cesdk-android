@@ -15,7 +15,7 @@ data class VolumeUiState(
             val volumeBlock = if (DesignBlockType.get(engine.block.getType(designBlock)) == DesignBlockType.Audio) {
                 designBlock
             } else {
-                engine.block.getFill(designBlock)
+                checkNotNull(engine.block.getFill(designBlock))
             }
             val isMuted = engine.block.isMuted(volumeBlock)
             return VolumeUiState(if (isMuted) 0f else engine.block.getVolume(volumeBlock))

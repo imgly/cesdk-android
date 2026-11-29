@@ -43,7 +43,6 @@ import ly.img.editor.core.iconpack.PreviewToggled
 import ly.img.editor.core.iconpack.Redo
 import ly.img.editor.core.iconpack.Undo
 import ly.img.editor.core.state.EditorViewMode
-import ly.img.engine.DesignBlockType
 import ly.img.engine.Engine
 
 /**
@@ -283,7 +282,7 @@ fun NavigationBar.Button.rememberTogglePagesMode(
     id = { NavigationBar.Button.Id.togglePagesMode }
     visible = {
         remember(this) {
-            editorContext.engine.block.findByType(DesignBlockType.Stack).isNotEmpty()
+            editorContext.engine.scene.get()?.let { editorContext.engine.scene.getAutoLayout(it) } != null
         }
     }
     decoration = {

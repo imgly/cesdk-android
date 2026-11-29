@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.component.data.Nothing
 import ly.img.editor.core.component.data.TimelineHeight
 import ly.img.editor.core.component.data.nothing
+import ly.img.editor.core.configuration.isSideBySideAsState
 import ly.img.editor.core.configuration.remember
 import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.Plus
@@ -70,12 +72,14 @@ data class Timeline(
     @OptIn(UnstableEditorApi::class)
     @Composable
     override fun Scope.Content(animatedVisibilityScope: AnimatedVisibilityScope?) {
+        val isSideBySide by editorContext.isSideBySideAsState()
+        // The side-by-side column has room for the timeline, so it never collapses there.
         (editorContext as TimelineOwner).TimelineContent(
             addClipButton = addClipButton,
             addAudioButton = addAudioButton,
             headerListBuilder = headerListBuilder,
             height = height,
-            expanded = editorContext.expandedState.value,
+            expanded = isSideBySide || editorContext.expandedState.value,
         )
     }
 
@@ -857,6 +861,8 @@ open class TimelineBuilder : EditorComponentBuilder<Timeline, Timeline.Scope>() 
 
     /**
      * The height of the timeline, in track rows. Defaults to [TimelineHeight.Dynamic].
+     * The editor ignores it while it shows [ly.img.editor.core.configuration.EditorLayout.SIDE_BY_SIDE], where the
+     * timeline fills the column.
      */
     open var height: ScopedProperty<Timeline.Scope, TimelineHeight> = {
         TimelineHeight.Dynamic()

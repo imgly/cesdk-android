@@ -140,7 +140,7 @@ internal fun ClipTrimHandlesView(
             if (hasReachedMaxWidth != null) {
                 return if (hasReachedMaxWidth) IconStyle.Neutral else IconStyle.Left
             }
-            return if (clip.trimOffset.almostEquals(0.seconds)) IconStyle.Neutral else IconStyle.Left
+            return if (hiddenAtLeadingEdge(clip).almostEquals(0.seconds)) IconStyle.Neutral else IconStyle.Left
         }
 
         fun determineTrailingTrimIconStyle(hasReachedMaxWidth: Boolean? = null): IconStyle {
@@ -149,9 +149,7 @@ internal fun ClipTrimHandlesView(
             if (hasReachedMaxWidth != null) {
                 return if (hasReachedMaxWidth) IconStyle.Neutral else IconStyle.Right
             }
-            val maxDuration = (clip.effectiveFootageDuration ?: 0.seconds) -
-                clip.trimOffset - clip.duration - clip.transitionTrimLead - clip.transitionTrimTail
-            return if (maxDuration.almostEquals(0.seconds)) {
+            return if (hiddenAtTrailingEdge(clip).almostEquals(0.seconds)) {
                 IconStyle.Neutral
             } else {
                 IconStyle.Right
@@ -196,14 +194,21 @@ internal fun ClipTrimHandlesView(
                     detectHorizontalDragGestures(
                         onDragStart = {
                             trimCaps = timelineState.transitionTrimCaps(clip)
-                            footageMaxWidth = if (clip.footageDuration != null) {
-                                zoomState.toPx(trimCaps.renderedDuration(clip.rawDuration + clip.trimOffset))
-                            } else if (clip.isInBackgroundTrack || clip.isLooping) {
+                            // A looping clip repeats its media, so its media length does not stop it. Outside the
+                            // background track, the start of the timeline stops every clip.
+                            val timelineStartWidth = if (clip.isInBackgroundTrack) {
                                 Float.POSITIVE_INFINITY
                             } else {
                                 zoomState.toPx(clip.duration + clip.timeOffset)
                             }
-                            maxWidth = minOf(footageMaxWidth, zoomState.toPx(trimBounds.leadingMax)).coerceAtLeast(minWidth)
+                            footageMaxWidth = if (clip.footageDuration != null && !clip.isLooping) {
+                                // A reversed clip shows its trim end here, so the source after it extends the clip.
+                                zoomState.toPx(trimCaps.renderedDuration(clip.rawDuration + hiddenAtLeadingEdge(clip)))
+                            } else {
+                                timelineStartWidth
+                            }
+                            maxWidth = minOf(footageMaxWidth, timelineStartWidth, zoomState.toPx(trimBounds.leadingMax))
+                                .coerceAtLeast(minWidth)
                             onDragStart(type = ClipDragType.Leading)
                         },
                         onHorizontalDrag = { _, drag ->
@@ -269,10 +274,13 @@ internal fun ClipTrimHandlesView(
                     var maxWidth = 0f
                     detectHorizontalDragGestures(
                         onDragStart = {
-                            footageMaxWidth = clip.effectiveFootageDuration?.let { footage ->
+                            footageMaxWidth = if (clip.effectiveFootageDuration != null && !clip.isLooping) {
                                 val caps = timelineState.transitionTrimCaps(clip)
-                                zoomState.toPx(caps.renderedDuration((footage - clip.trimOffset).coerceAtLeast(ZERO)))
-                            } ?: Float.POSITIVE_INFINITY
+                                val source = (clip.rawDuration + hiddenAtTrailingEdge(clip)).coerceAtLeast(ZERO)
+                                zoomState.toPx(caps.renderedDuration(source))
+                            } else {
+                                Float.POSITIVE_INFINITY
+                            }
                             maxWidth = minOf(footageMaxWidth, zoomState.toPx(trimBounds.trailingMax)).coerceAtLeast(minWidth)
                             onDragStart(ClipDragType.Trailing)
                         },
@@ -308,7 +316,7 @@ internal fun ClipTrimHandlesView(
                         onDragEnd = {
                             trailingTrimHandleOvershoot.value = 0f
                             onDragEnd()
-                            onEvent(BlockEvent.OnUpdateDuration(zoomState.toSeconds(width)))
+                            onEvent(trailingTrim(clip, zoomState.toSeconds(width)))
                             // `liveTrim` is cleared by TrackView on engine refresh; see
                             // comment in the leading trim onDragEnd above.
                         },
@@ -326,7 +334,10 @@ internal fun ClipTrimHandlesView(
     }
 }
 
-/** The trim that a drag of the leading handle commits when it leaves [clip] [duration] long on the timeline. */
+/**
+ * The trim that a drag of the leading handle commits when it leaves [clip] [duration] long on the timeline. The leading
+ * edge of a reversed clip shows the trim end, which the trim length that [duration] sets moves, so the trim offset stays.
+ */
 internal fun leadingTrim(
     clip: Clip,
     duration: Duration,
@@ -336,11 +347,50 @@ internal fun leadingTrim(
     // Moving only the leading handle keeps the last frame of the source, even when an overlap inset changes.
     val sourceEnd = clip.trimOffset + clip.rawDuration
     return BlockEvent.OnUpdateTrim(
-        trimOffset = (sourceEnd - trimCaps.timing(duration).rawDuration).coerceAtLeast(ZERO),
+        trimOffset = if (clip.mirrorsTrim) {
+            clip.trimOffset
+        } else {
+            (sourceEnd - trimCaps.timing(duration).rawDuration).coerceAtLeast(ZERO)
+        },
         timeOffset = if (clip.isInBackgroundTrack) clip.timeOffset else (clip.timeOffset + delta).coerceAtLeast(ZERO),
         duration = duration,
     )
 }
+
+/**
+ * The trim that a drag of the trailing handle commits when it leaves [clip] [duration] long on the timeline. The trailing
+ * edge of a reversed clip shows the trim start, so the trim offset moves by the change and the trim end stays.
+ */
+internal fun trailingTrim(
+    clip: Clip,
+    duration: Duration,
+) = BlockEvent.OnUpdateDuration(
+    duration = duration,
+    trimOffset = if (clip.mirrorsTrim) (clip.trimOffset + clip.duration - duration).coerceAtLeast(ZERO) else null,
+)
+
+/**
+ * The source that the leading edge of [clip] hides, in timeline seconds: before the trim start, or after the trim end of
+ * a reversed clip. A drag of the leading handle can extend the clip by this much.
+ */
+internal fun hiddenAtLeadingEdge(clip: Clip): Duration = if (clip.mirrorsTrim) clip.sourceAfterTrimEnd else clip.trimOffset
+
+/**
+ * The source that the trailing edge of [clip] hides, in timeline seconds: after the trim end, or before the trim start of
+ * a reversed clip. A drag of the trailing handle can extend the clip by this much.
+ */
+internal fun hiddenAtTrailingEdge(clip: Clip): Duration = if (clip.mirrorsTrim) clip.trimOffset else clip.sourceAfterTrimEnd
+
+/**
+ * Whether the leading edge shows the trim end and the trailing edge the trim start. A clip whose trim length does not
+ * follow its duration keeps the forward arithmetic, because a moved trim offset would then move its trim end too.
+ */
+private val Clip.mirrorsTrim: Boolean
+    get() = isReversed && trimLengthFollowsDuration
+
+/** The drawn [Clip.duration] leaves out the transition trims, which the trim length holds. */
+private val Clip.sourceAfterTrimEnd: Duration
+    get() = (effectiveFootageDuration ?: ZERO) - trimOffset - duration - transitionTrimLead - transitionTrimTail
 
 // Adds a bouncy animation when trim handles are released after being overshot
 @Composable

@@ -1,6 +1,7 @@
 package ly.img.editor.base.dock.options.captions
 
 import android.content.ActivityNotFoundException
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +59,7 @@ import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.sheet.SheetType
 import ly.img.editor.core.ui.SheetHeader
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.engine.DesignBlock
 import java.io.File
 
@@ -146,10 +149,14 @@ internal fun CaptionsSheet(
             withFrameNanos { }
         }
     }
-
-    // Editing changes the content height; the host only recomputes its drag anchors when the sheet re-settles.
-    LaunchedEffect(isEditing) {
-        onEvent(EditorEvent.Sheet.Expand(animate = true))
+    // The keyboard and the bar resize the list while a row edits, so the check above can find the row on screen just
+    // before a resize pushes it out. Such a row scrolls back. A drag by the user leaves the list's size, and the row, alone.
+    LaunchedEffect(editingCaption, captions) {
+        val target = editingCaption ?: return@LaunchedEffect
+        val index = captions.indexOf(target).takeIf { it >= 0 } ?: return@LaunchedEffect
+        snapshotFlow { lazyListState.layoutInfo.viewportSize.height }.collect {
+            if (lazyListState.layoutInfo.visibleItemsInfo.none { it.index == index }) lazyListState.scrollToItem(index)
+        }
     }
 
     // Compose keeps a field focused when the system hides the keyboard, so a back press would otherwise leave the row
@@ -160,11 +167,27 @@ internal fun CaptionsSheet(
     val density = LocalDensity.current
     val isImeVisible by remember(imeInsets, density) { derivedStateOf { imeInsets.getBottom(density) > 0 } }
     var hasImeShown by remember(editingCaption) { mutableStateOf(false) }
+    // The bar rides on the keyboard, so it and its padding hide with it. A hardware keyboard shows no keyboard here, so
+    // the bar stays.
+    val isBarHidden = hasImeShown && !isImeVisible
+
+    // Editing and the bar change the content height; the host only recomputes its drag anchors when the sheet
+    // re-settles.
+    LaunchedEffect(isEditing, isBarHidden) {
+        onEvent(EditorEvent.Sheet.Expand(animate = true))
+    }
     LaunchedEffect(editingCaption, isImeVisible) {
         if (editingCaption == null) return@LaunchedEffect
         if (isImeVisible) {
             hasImeShown = true
         } else if (hasImeShown) {
+            // In instrumented tests a focus handover between rows can hide the keyboard for a moment, so a hide waits
+            // for it to come back, which restarts this effect. Wall time, not `delay`: those tests run the effect clock
+            // on virtual time.
+            val hiddenAt = SystemClock.uptimeMillis()
+            while (SystemClock.uptimeMillis() - hiddenAt < KEYBOARD_HIDE_GRACE_MILLIS) {
+                withFrameNanos { }
+            }
             // The keyboard was dismissed, not the caption, so it stays selected.
             controller.dismissKeyboard()
         }
@@ -185,7 +208,7 @@ internal fun CaptionsSheet(
             .windowInsetsPadding(WindowInsets.imeAnimationTarget)
             .padding(
                 bottom = with(LocalDensity.current) {
-                    (if (editingCaption != null) barHeightPx else 0).toDp()
+                    (if (editingCaption != null && !isBarHidden) barHeightPx else 0).toDp()
                 },
             ),
     ) {
@@ -258,7 +281,7 @@ internal fun CaptionsSheet(
         }
     }
 
-    if (editingCaption != null) {
+    if (editingCaption != null && !isBarHidden) {
         CaptionsKeyboardActionBarPopup(
             editingCaption = editingCaption,
             captions = captions,
@@ -311,7 +334,7 @@ private fun CaptionsKeyboardActionBarPopup(
         properties = PopupProperties(focusable = false),
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surface,
+            color = UiDefaults.sheetColor,
             modifier = Modifier.onSizeChanged { onBarHeightChange(it.height) },
         ) {
             CaptionsKeyboardActionBar(
@@ -341,6 +364,12 @@ private const val GENERATION_JOB_KEY = "ly.img.editor.captions.generationJob"
 
 /** How many frames focus is retried for while a freshly created row lays out. */
 private const val FOCUS_ATTEMPTS = 10
+
+/**
+ * How long the keyboard stays hidden before the sheet counts it as dismissed. In instrumented runs on an arm64 API 34
+ * emulator, a handover hid it for up to 280 ms.
+ */
+private const val KEYBOARD_HIDE_GRACE_MILLIS = 500L
 
 /**
  * The empty state: generate the captions automatically, create the first one, or import a file.

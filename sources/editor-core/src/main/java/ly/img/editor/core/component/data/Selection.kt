@@ -73,7 +73,7 @@ data class Selection(
                 parentDesignBlock = parentDesignBlock,
                 type = DesignBlockType.get(engine.block.getType(designBlock)),
                 fillType = if (engine.block.supportsFill(designBlock)) {
-                    FillType.get(engine.block.getType(engine.block.getFill(designBlock)))
+                    engine.block.getFill(designBlock)?.let { FillType.get(engine.block.getType(it)) }
                 } else {
                     null
                 },

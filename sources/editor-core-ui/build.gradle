@@ -35,4 +35,5 @@ dependencies {
     implementation(libs.media3.exoplayer)
 
     testImplementation libs.junit
+    testImplementation libs.robolectric
 }

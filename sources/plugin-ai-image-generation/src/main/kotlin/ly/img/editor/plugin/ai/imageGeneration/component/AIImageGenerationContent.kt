@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,11 +96,10 @@ internal fun AIImageGenerationContent(
         val scope = rememberCoroutineScope()
         val borderColor = MaterialTheme.colorScheme.outlineVariant
         val errorColor = MaterialTheme.colorScheme.error
-        val animatedBorderColor = remember { Animatable(borderColor) }
+        val animatedBorderColor = remember(borderColor) { Animatable(borderColor) }
         val inputElevation = remember { androidx.compose.animation.core.Animatable(0f) }
         val haptic = LocalHapticFeedback.current
 
-        val isDark = isSystemInDarkTheme()
         Column(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
@@ -116,9 +114,10 @@ internal fun AIImageGenerationContent(
                     shape = RoundedCornerShape(24.dp),
                     color = animatedBorderColor.value,
                 )
+                // The plugin has no dependency on editor-core-ui, so it reads the role behind UiDefaults.controlOnSheetColor.
                 .background(
                     shape = RoundedCornerShape(24.dp),
-                    color = if (!isDark) Color.White else MaterialTheme.colorScheme.surface3,
+                    color = MaterialTheme.colorScheme.surface3,
                 ),
         ) {
             if (state.imageUri != null) {
@@ -154,7 +153,7 @@ internal fun AIImageGenerationContent(
                                 shape = CircleShape,
                             )
                             .background(
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.surface3,
                                 shape = CircleShape,
                             )
                             .padding(2.dp),
@@ -163,7 +162,7 @@ internal fun AIImageGenerationContent(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ly_img_plugin_ai_image_generation_button_remove_image),
-                            tint = Color.Black,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(14.dp),
                         )
                     }

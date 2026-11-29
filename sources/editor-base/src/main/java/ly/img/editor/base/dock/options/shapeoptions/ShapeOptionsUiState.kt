@@ -33,7 +33,7 @@ internal fun createShapeOptionsUiState(
     designBlock: DesignBlock,
     engine: Engine,
 ): ShapeOptionsUiState {
-    val shape = engine.block.getShape(designBlock)
+    val shape = checkNotNull(engine.block.getShape(designBlock))
     return when (ShapeType.get(engine.block.getType(shape))) {
         ShapeType.Star ->
             StarShapeOptionsUiState(

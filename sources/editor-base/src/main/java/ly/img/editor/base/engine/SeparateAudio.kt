@@ -22,7 +22,7 @@ suspend fun Engine.separateAudio(
 ): List<DesignBlock>? {
     val page = scene.getCurrentPage() ?: return null
     if (block.getFillType(clip) != FillType.Video) return null
-    val fill = block.getFill(clip)
+    val fill = block.getFill(clip) ?: return null
     // The audio tracks of a video are known only after it loads.
     block.forceLoadAVResource(fill)
     // The clip can be deleted while its video loads.

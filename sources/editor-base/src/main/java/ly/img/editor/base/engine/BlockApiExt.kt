@@ -48,6 +48,8 @@ fun BlockApi.setBlurType(
     }
 
     if (type == null) {
+        // Destroyed, not only disabled, so choosing a type again starts from its defaults.
+        oldBlur?.let { this.destroy(it) }
         this.setBlurEnabled(designBlock, false)
         return null
     } else {
@@ -147,6 +149,30 @@ fun BlockApi.setConicalGradient(
     this.setFloat(fill, "fill/gradient/conical/centerPointY", value = centerPointY)
     if (colorStops != null) {
         this.setGradientColorStops(fill, property = "fill/gradient/colors", colorStops = colorStops)
+    }
+}
+
+/**
+ * Turns the conical gradient fill block [fill] so that its sweep starts [rotationInDegrees] clockwise from 3 o'clock.
+ */
+fun BlockApi.setConicalGradientRotation(
+    fill: DesignBlock,
+    rotationInDegrees: Float,
+) {
+    this.setFloat(fill, "fill/gradient/conical/angle", value = Math.toRadians(rotationInDegrees.toDouble()).toFloat())
+}
+
+/**
+ * Turns the gradient fill block [fill]: a conical gradient around its center, any other gradient as a linear one.
+ */
+fun BlockApi.setGradientRotation(
+    fill: DesignBlock,
+    rotationInDegrees: Float,
+) {
+    if (FillType.getOrNull(getType(fill)) == FillType.ConicalGradient) {
+        setConicalGradientRotation(fill, rotationInDegrees)
+    } else {
+        setLinearGradientRotation(fill, rotationInDegrees)
     }
 }
 

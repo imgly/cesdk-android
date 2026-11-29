@@ -33,7 +33,7 @@ class AnimationPreview(
             Mode.In -> engine.block.getInAnimation(clip)
             Mode.Out -> engine.block.getOutAnimation(clip)
             Mode.Loop -> engine.block.getLoopAnimation(clip)
-        }
+        } ?: return
         if (!engine.block.isValid(animation) || !engine.block.supportsDuration(animation)) return
         play(clip, engine.block.getDuration(animation).seconds, mode == Mode.Out)
     }

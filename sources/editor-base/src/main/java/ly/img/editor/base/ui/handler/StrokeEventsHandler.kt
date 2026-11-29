@@ -3,7 +3,7 @@ package ly.img.editor.base.ui.handler
 import ly.img.editor.base.engine.gradientColorStopsFrom
 import ly.img.editor.base.engine.setDefaultGradient
 import ly.img.editor.base.engine.setGradientColorAt
-import ly.img.editor.base.engine.setLinearGradientRotation
+import ly.img.editor.base.engine.setGradientRotation
 import ly.img.editor.base.engine.toEngineColor
 import ly.img.editor.base.ui.BlockEvent.OnChangeStrokeColor
 import ly.img.editor.base.ui.BlockEvent.OnChangeStrokeCornerGeometry
@@ -117,7 +117,7 @@ fun EventsHandler.strokeEvents(
     }
 
     register<OnChangeStrokeLinearGradientParams> {
-        getStrokeFill()?.let { fill -> engine.block.setLinearGradientRotation(fill, it.rotationInDegrees) }
+        getStrokeFill()?.let { fill -> engine.block.setGradientRotation(fill, it.rotationInDegrees) }
     }
     register<OnDisableStroke> {
         val isEnabled = engine.block.isStrokeEnabled(block)

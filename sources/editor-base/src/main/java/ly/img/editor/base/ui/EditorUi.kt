@@ -14,17 +14,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,7 +64,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,6 +75,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ly.img.editor.base.clipboard.ClipboardActions
@@ -126,6 +137,7 @@ import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.component.EditorComponent
 import ly.img.editor.core.compose.rememberLastValue
 import ly.img.editor.core.configuration.EditorConfiguration
+import ly.img.editor.core.configuration.EditorLayout
 import ly.img.editor.core.engine.EngineRenderTarget
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.getDisplayMessage
@@ -138,6 +150,7 @@ import ly.img.editor.core.sheet.SheetValue
 import ly.img.editor.core.theme.surface1
 import ly.img.editor.core.theme.surface2
 import ly.img.editor.core.ui.AnyComposable
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.library.AddLibrarySheet
 import ly.img.editor.core.ui.library.AddLibraryTabsSheet
 import ly.img.editor.core.ui.library.ReplaceLibrarySheet
@@ -149,6 +162,9 @@ import ly.img.editor.core.ui.utils.activity
 import ly.img.editor.core.ui.utils.lifecycle.LifecycleEventEffect
 import ly.img.editor.core.ui.utils.toPx
 import ly.img.engine.EngineException
+
+// The top corners of a sheet, and of the inspector bar in the side-by-side column.
+private val SheetCornerRadius = 28.dp
 
 @OptIn(FlowPreview::class, UnstableEditorApi::class)
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
@@ -166,8 +182,30 @@ fun EditorScope.EditorUi(
     val bottomSheetContent by viewModel.bottomSheetContent.collectAsState()
     val snackBarHostState = remember { SnackbarHostState() }
     var sheetStyle by remember(bottomSheetContent?.type) { mutableStateOf(bottomSheetContent?.type?.style) }
-    val bottomSheetState = rememberLastValue<ModalBottomSheetState>(sheetStyle) {
-        val internalSheetStyle = sheetStyle
+    // The view model resolves the layout, so the column here and the timeline inside it switch on the same frame.
+    val isSideBySide by editorContext.isSideBySideAsState()
+    val editorHeight by remember(editorContext) {
+        editorContext.state.map { it.dimensions.editor.height }.distinctUntilChanged()
+    }.collectAsState(initial = editorContext.state.value.dimensions.editor.height)
+    var contentPadding by remember {
+        mutableStateOf<PaddingValues?>(null)
+    }
+    val navigationBarHeight = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    // The column sheet moves below the status bar and the navigation bar, which is the Scaffold's top padding.
+    val isShortColumn = isSideBySide &&
+        isShortSideBySideColumn(
+            sheetAreaHeight = editorHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() -
+                (contentPadding?.calculateTopPadding() ?: 0.dp),
+            bottomSystemInset = navigationBarHeight,
+        )
+    // The style that the sheet shows with. A rotation with a sheet open can change it, so the sheet state keys on it.
+    val shownSheetStyle = remember(sheetStyle, isShortColumn) {
+        sheetStyle?.let { if (isShortColumn) it.inShortSideBySideColumn() else it }
+    }
+    val bottomSheetState = rememberLastValue<ModalBottomSheetState>(shownSheetStyle) {
+        val internalSheetStyle = shownSheetStyle
         val initialValue = when {
             internalSheetStyle == null -> SheetValue.Hidden
             internalSheetStyle.isHalfExpandingEnabled && internalSheetStyle.isHalfExpandedInitially -> SheetValue.HalfExpanded
@@ -176,12 +214,12 @@ fun EditorScope.EditorUi(
         if (isValueSet) {
             ModalBottomSheetState(
                 swipeableState = lastValue.swipeableState,
-                isSkipHalfExpanded = sheetStyle?.isHalfExpandingEnabled?.not() ?: true,
+                isSkipHalfExpanded = internalSheetStyle?.isHalfExpandingEnabled?.not() ?: true,
             )
         } else {
             ModalBottomSheetState(
-                initialValue = if (sheetStyle?.animateInitialValue == true) SheetValue.Hidden else initialValue,
-                isSkipHalfExpanded = sheetStyle?.isHalfExpandingEnabled?.not() ?: true,
+                initialValue = if (internalSheetStyle?.animateInitialValue == true) SheetValue.Hidden else initialValue,
+                isSkipHalfExpanded = internalSheetStyle?.isHalfExpandingEnabled?.not() ?: true,
             )
         }.also {
             viewModel.send(Event.OnBottomSheetStateChange(state = it.swipeableState))
@@ -200,9 +238,10 @@ fun EditorScope.EditorUi(
     }
     LaunchedEffect(bottomSheetContent?.type) {
         if (bottomSheetContent == null && bottomSheetState.isVisible) bottomSheetState.snapTo(SheetValue.Hidden)
-        val sheetContent = bottomSheetContent
-        if (sheetContent != null && sheetStyle?.animateInitialValue == true) {
-            if (sheetContent.isHalfExpandingEnabled && sheetContent.isInitialExpandHalf) {
+        val style = shownSheetStyle
+        if (bottomSheetContent != null && style?.animateInitialValue == true) {
+            // The half anchor is missing when the shown style has no half expansion, and halfExpand() then does nothing.
+            if (style.isHalfExpandingEnabled && style.isHalfExpandedInitially) {
                 bottomSheetState.halfExpand()
             } else {
                 bottomSheetState.expand()
@@ -215,17 +254,16 @@ fun EditorScope.EditorUi(
     }
 
     val surfaceColor = colorScheme.surface
+    val sheetColor = UiDefaults.sheetColor
     val canvasColor = colorScheme.surface1
+    // The library tab bar and the pages dock paint surface2, so the system navigation bar continues them.
     val libraryColor = colorScheme.surface2
-    var navigationBarColor by remember(surfaceColor) {
+    var navigationBarColor by remember {
         mutableStateOf(surfaceColor)
     }
     var navigationBarHeightPx by remember {
         mutableStateOf(0F)
     }
-    val navigationBarHeight = WindowInsets.navigationBars
-        .asPaddingValues()
-        .calculateBottomPadding()
     navigationBarHeightPx = navigationBarHeight.toPx()
     val activity = requireNotNull(LocalContext.current.activity) {
         "Unable to find the activity. This is an internal error. Please report this issue."
@@ -314,15 +352,19 @@ fun EditorScope.EditorUi(
     }
 
     var showCameraPermissionsView by remember { mutableStateOf(false) }
+    // A short column shows the sheet without the half step of its style. The sheet has no anchor for that step, so a
+    // move to it would set the value and leave the sheet in place.
+    val expandsInsteadOfHalf by rememberUpdatedState(isShortColumn && sheetStyle?.isHalfExpandingEnabled == true)
     LaunchedEffect(bottomSheetState) {
         viewModel.uiEvent.collect {
             when (it) {
                 is SingleEvent.ChangeSheetState -> {
+                    val state = if (it.state == SheetValue.HalfExpanded && expandsInsteadOfHalf) SheetValue.Expanded else it.state
                     uiScope.launch {
                         if (it.animate) {
-                            bottomSheetState.animateTo(it.state)
+                            bottomSheetState.animateTo(state)
                         } else {
-                            bottomSheetState.snapTo(it.state)
+                            bottomSheetState.snapTo(state)
                         }
                     }
                 }
@@ -357,9 +399,6 @@ fun EditorScope.EditorUi(
         }
     }
     var isOverlayVisible by remember { mutableStateOf(false) }
-    var contentPadding by remember {
-        mutableStateOf<PaddingValues?>(null)
-    }
     val openContract = rememberSaveable(
         inputs = arrayOf(uiState.openContract),
         saver = Saver(
@@ -409,36 +448,75 @@ fun EditorScope.EditorUi(
         }
     }
 
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val hasBottomPanel = configuration.bottomPanel?.visible == true
+    // A removed panel reports no size, and a panel that hides side by side switches the editor to stacked, so both would
+    // keep their last height. Launched before the layout change. A stacked hide reports its sizes itself, and a 0 here
+    // would make its exit animation jump.
+    val resetsBottomPanelSize = configuration.bottomPanel == null || isSideBySide
+    LaunchedEffect(hasBottomPanel) {
+        if (!hasBottomPanel && resetsBottomPanelSize) viewModel.send(Event.OnBottomPanelSizeChange(0F, 0F))
+    }
+    LaunchedEffect(configuration.layout, isRtl, hasBottomPanel) {
+        viewModel.send(Event.OnLayoutChange(layout = configuration.layout, isRtl = isRtl, hasBottomPanel = hasBottomPanel))
+    }
+    val columnWidth by remember(editorContext) {
+        editorContext.state.map { sideBySideColumnWidth(it.dimensions.editor) }.distinctUntilChanged()
+    }.collectAsState(initial = sideBySideColumnWidth(editorContext.state.value.dimensions.editor))
+
+    // The view model outlives an activity recreation and keeps the layout of the old size until this editor reports its
+    // own. Where side by side is configured, the panel and the dock wait for that report, otherwise a rotation that
+    // switches the layout mounts them twice. A stacked configuration has one layout, so it composes them at once.
+    var hasReportedSize by remember { mutableStateOf(false) }
+    val showsPanelAndDock = uiState.isSceneLoaded && (hasReportedSize || configuration.layout != EditorLayout.SIDE_BY_SIDE)
+
     Box(
         modifier = Modifier
             .background(colorScheme.surface)
             .onSizeChanged {
                 viewModel.send(Event.OnEditorSizeChange(it.width / oneDpInPx, it.height / oneDpInPx))
+                hasReportedSize = true
             },
     ) {
+        // Side by side, both sheets cover only the column, so the canvas stays visible beside them. The scrim of the
+        // asset-details layer still covers the whole editor, so the layer stays modal, as in stacked.
+        val sheetEndWidth = if (isSideBySide) columnWidth else Dp.Unspecified
         ModalBottomSheetLayout(
             sheetState = scrimBottomSheetState,
+            // Side by side, both sheets share the Scaffold's end edge, which its navigationBarsPadding() moves in by a
+            // side bar. The padding consumes that inset, so the Scaffold does not pad it twice.
+            modifier = if (isSideBySide) {
+                Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            } else {
+                Modifier
+            },
             sheetContent = {
                 anyComposable?.Content()
             },
+            sheetBackgroundColor = sheetColor,
             scrimEnabled = true,
+            sheetEndWidth = sheetEndWidth,
             sheetShape = RoundedCornerShape(
-                topStart = 28.0.dp,
-                topEnd = 28.0.dp,
+                topStart = SheetCornerRadius,
+                topEnd = SheetCornerRadius,
                 bottomEnd = 0.0.dp,
                 bottomStart = 0.0.dp,
             ),
         ) {
-            val cornerRadius = if (bottomSheetState.swipeableState.offset != 0f) 28.dp else 0.dp
+            val cornerRadius = if (bottomSheetState.swipeableState.offset != 0f) SheetCornerRadius else 0.dp
             val sheetElevation = if (bottomSheetState.swipeableState.offset != 0f) ModalBottomSheetDefaults.Elevation else 0.dp
             ModalBottomSheetLayout(
                 sheetState = bottomSheetState,
                 modifier = Modifier.statusBarsPadding(),
                 sheetElevation = sheetElevation,
+                sheetBackgroundColor = sheetColor,
+                sheetEndWidth = sheetEndWidth,
+                // The column sits below the navigation bar, and so does its sheet. The Scaffold's top padding is the bar.
+                sheetTopInset = if (isSideBySide) contentPadding?.calculateTopPadding() ?: 0.dp else 0.dp,
                 sheetContent = {
                     val content = bottomSheetContent
                     if (content != null) {
-                        Sheet(style = requireNotNull(sheetStyle)) {
+                        Sheet(style = requireNotNull(shownSheetStyle)) {
                             Column {
                                 val onColorPickerActiveChanged = remember {
                                     { active: Boolean ->
@@ -702,7 +780,44 @@ fun EditorScope.EditorUi(
                         if (pageTransition.image != null) {
                             Box(Modifier.fillMaxSize().background(canvasColor))
                         }
-                        if (uiState.isSceneLoaded) {
+                        if (showsPanelAndDock && isSideBySide) {
+                            Column(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    // The Scaffold content runs under the navigation bar.
+                                    .padding(top = paddingValues.calculateTopPadding())
+                                    .fillMaxHeight()
+                                    .width(columnWidth)
+                                    .background(colorScheme.surface)
+                                    // The canvas runs under the column, so the column takes the touches where it is blank.
+                                    .pointerInput(Unit) {},
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                configuration.bottomPanel?.let {
+                                    EditorComponent(
+                                        // Weighted, so that the dock is measured first and a tall timeline cannot push it out.
+                                        modifier = Modifier.weight(1F, fill = false).onSizeChanged {
+                                            viewModel.send(Event.OnBottomPanelSizeChange(it.width / oneDpInPx, it.height / oneDpInPx))
+                                        },
+                                        component = it,
+                                        onHide = {
+                                            viewModel.send(Event.OnBottomPanelSizeChange(0F, 0F))
+                                        },
+                                    )
+                                }
+                                configuration.dock?.let {
+                                    EditorComponent(
+                                        modifier = Modifier.onSizeChanged {
+                                            viewModel.send(Event.OnDockSizeChange(it.width / oneDpInPx, it.height / oneDpInPx))
+                                        },
+                                        component = it,
+                                        onHide = {
+                                            viewModel.send(Event.OnDockSizeChange(0F, 0F))
+                                        },
+                                    )
+                                }
+                            }
+                        } else if (showsPanelAndDock) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -732,7 +847,8 @@ fun EditorScope.EditorUi(
                                     )
                                 }
                             }
-
+                        }
+                        if (uiState.isSceneLoaded) {
                             if (uiState.isEditingText && uiState.editingTextCardUiState != null) {
                                 EditingTextCard(
                                     modifier = Modifier
@@ -752,20 +868,36 @@ fun EditorScope.EditorUi(
                             val inspectorBar = configuration.inspectorBar
                             inspectorBar?.let {
                                 EditorComponent(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .onSizeChanged {
-                                            viewModel.send(Event.OnInspectorBarSizeChange(it.width / oneDpInPx, it.height / oneDpInPx))
-                                        },
+                                    modifier = if (isSideBySide) {
+                                        // The bar's top corner beside the canvas is round, as the top corners of a sheet are.
+                                        Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .width(columnWidth)
+                                            .clip(RoundedCornerShape(topStart = SheetCornerRadius))
+                                    } else {
+                                        Modifier.align(Alignment.BottomStart)
+                                    }.onSizeChanged {
+                                        viewModel.send(Event.OnInspectorBarSizeChange(it.width / oneDpInPx, it.height / oneDpInPx))
+                                    },
                                     component = it,
                                     onHide = {
                                         viewModel.send(Event.OnInspectorBarSizeChange(0F, 0F))
                                     },
                                 )
                             }
-                            LaunchedEffect(bottomSheetContent, inspectorBar?.visible, uiState.pagesState, anyComposable) {
+                            // The colors are keys, otherwise a mode change in place keeps the colors of the previous theme.
+                            LaunchedEffect(
+                                bottomSheetContent,
+                                inspectorBar?.visible,
+                                uiState.pagesState,
+                                anyComposable,
+                                surfaceColor,
+                                sheetColor,
+                                canvasColor,
+                                libraryColor,
+                            ) {
                                 navigationBarColor = when {
-                                    anyComposable != null -> surfaceColor
+                                    anyComposable != null -> sheetColor
                                     bottomSheetContent == null -> {
                                         when {
                                             uiState.pagesState != null -> libraryColor
@@ -777,7 +909,7 @@ fun EditorScope.EditorUi(
                                         libraryColor
                                     }
                                     else -> {
-                                        surfaceColor
+                                        sheetColor
                                     }
                                 }
                             }
@@ -826,13 +958,25 @@ fun EditorScope.EditorUi(
         }
         PageOverviewTransitionOverlay(pageTransition)
         SystemNavBar(navigationBarColor)
+        // Side by side, a sheet and the inspector bar cover only the column, so the strip under the canvas keeps the
+        // canvas colour. The page overview covers the whole editor, and no column shows before the scene loads.
+        val coloursOnlyTheColumn = isSideBySide && uiState.isSceneLoaded && uiState.pagesState == null
         Surface(
-            color = navigationBarColor,
+            color = if (coloursOnlyTheColumn) canvasColor else navigationBarColor,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(navigationBarHeight),
         ) {}
+        if (coloursOnlyTheColumn) {
+            Surface(
+                color = navigationBarColor,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .width(columnWidth)
+                    .height(navigationBarHeight),
+            ) {}
+        }
         SnackbarHost(
             hostState = snackBarHostState,
             modifier = Modifier

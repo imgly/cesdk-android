@@ -41,6 +41,7 @@ class NumberStepperFieldTest {
     private fun setField(
         initial: Float,
         range: ClosedFloatingPointRange<Float> = 6f..90f,
+        step: Float = 1f,
     ) {
         value = initial
         compose.setContent {
@@ -52,7 +53,7 @@ class NumberStepperFieldTest {
                 },
                 title = TITLE,
                 valueRange = range,
-                step = 1f,
+                step = step,
                 unit = "pt",
                 decimals = 1,
                 onEditingChanged = { editing += it },
@@ -141,6 +142,7 @@ class NumberStepperFieldTest {
     }
 
     /** A maximum off the shown decimals clamps a typed value to the shown grid, so the next press moves the number. */
+    // @requirement(out-of-the-box-ui/numeric-inspector-stepping/typed-value-stops-on-the-shown-grid)
     @Test
     fun aTypedValueAboveAnOffGridMaximumStopsAtTheLastShownValue() {
         setField(5f, range = 0f..6.04f)
@@ -155,6 +157,23 @@ class NumberStepperFieldTest {
         pressAt(xFromEnd = PLUS_FROM_END, holdMs = 50)
 
         assertEquals(listOf(6f, 5f, 6f), changes)
+    }
+
+    /** The text background padding steps by 0.1, so a press moves one tenth from the last shown value. */
+    // @requirement(out-of-the-box-ui/numeric-inspector-stepping/typed-value-stops-on-the-shown-grid)
+    @Test
+    fun aTypedValueAboveAnOffGridMaximumStopsAtTheLastShownTenth() {
+        setField(5f, range = 0f..6.04f, step = 0.1f)
+
+        field().performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(hasSetTextAction()).performTextInput("12")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        pressAt(xFromEnd = MINUS_FROM_END, holdMs = 50)
+        pressAt(xFromEnd = PLUS_FROM_END, holdMs = 50)
+        pressAt(xFromEnd = PLUS_FROM_END, holdMs = 50)
+
+        assertEquals(listOf(6f, 5.9f, 6f), changes)
     }
 
     @OptIn(ExperimentalTestApi::class)

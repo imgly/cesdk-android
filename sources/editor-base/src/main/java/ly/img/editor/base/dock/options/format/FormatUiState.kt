@@ -56,6 +56,13 @@ data class FormatUiState(
     val isSubFamilyMixed: Boolean,
     // Captions reuse this sheet, minus the controls the engine cannot sync and the ones a preset owns.
     val isCaption: Boolean,
+    // On while `text/hyphens` is Auto. None and Manual both show Off.
+    val isHyphenationOn: Boolean = false,
+    val languageTag: String = "",
+    // Empty while hyphenation is off, so the sheet reads the dictionary list only when it shows the picker.
+    val hyphenationLanguages: List<String> = emptyList(),
+    // On while the engine fits the font size to the frame. The sheet then shows "Auto" in place of the size.
+    val isAutomaticFontSizeEnabled: Boolean = false,
 )
 
 internal fun createFormatUiState(
@@ -142,5 +149,20 @@ internal fun createFormatUiState(
         subFamily = currentFont?.subFamily ?: "",
         isSubFamilyMixed = typeface != null && currentFont == null,
         isCaption = engine.block.isCaption(designBlock),
+    ).withHyphenation(designBlock, engine)
+}
+
+// Captions have no hyphenation or automatic font size properties, so their state keeps the defaults.
+private fun FormatUiState.withHyphenation(
+    designBlock: DesignBlock,
+    engine: Engine,
+): FormatUiState {
+    if (isCaption) return this
+    val isOn = engine.block.getEnum(designBlock, "text/hyphens") == "Auto"
+    return copy(
+        isHyphenationOn = isOn,
+        languageTag = engine.block.getString(designBlock, "text/languageTag"),
+        hyphenationLanguages = if (isOn) engine.editor.getHyphenationLanguages() else emptyList(),
+        isAutomaticFontSizeEnabled = engine.block.getBoolean(designBlock, "text/automaticFontSizeEnabled"),
     )
 }

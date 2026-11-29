@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.library.data.UploadAssetSourceType
 import ly.img.editor.core.ui.AnyComposable
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.library.state.WrappedAsset
 import ly.img.editor.core.ui.library.util.LibraryEvent
 
@@ -31,6 +32,7 @@ internal fun LibraryCategorySheet(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
+        color = UiDefaults.sheetColor,
     ) {
         val uiState by viewModel.getAssetLibraryUiState(libraryCategory).collectAsState()
         AssetLibrary(

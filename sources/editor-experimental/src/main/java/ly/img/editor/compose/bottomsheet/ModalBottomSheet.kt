@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +53,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ly.img.editor.compose.bottomsheet.ModalBottomSheetState.Companion.Saver
@@ -325,6 +329,11 @@ fun rememberModalBottomSheetState(
  * @param sheetContentColor The preferred content color provided by the bottom sheet to its
  * children. Defaults to the matching content color for [sheetBackgroundColor], or if that is not
  * a color from the theme, this will keep the same content color set above the bottom sheet.
+ * @param sheetEndWidth when specified, the sheet covers only a region of this width at the end edge (the right edge,
+ * or the left one in a right-to-left layout), and the rest of [content] stays visible. By default the sheet is centred.
+ * The scrim, when enabled, covers the whole layout in both cases, so a tap outside the sheet dismisses it.
+ * @param sheetTopInset the sheet stays this far below the top of the layout, also when expanded, and its anchors divide
+ * the height below it. 0 by default.
  * @param content The content of rest of the screen.
  */
 @Composable
@@ -338,6 +347,8 @@ fun ModalBottomSheetLayout(
     sheetContentColor: Color = contentColorFor(sheetBackgroundColor),
     scrimEnabled: Boolean = false,
     dismissContentDescription: String = "",
+    sheetEndWidth: Dp = Dp.Unspecified,
+    sheetTopInset: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -353,11 +364,12 @@ fun ModalBottomSheetLayout(
             )
         }
     BoxWithConstraints(modifier) {
-        val fullHeight = constraints.maxHeight.toFloat()
+        // The height that the sheet moves in, below the top inset. The anchors and the offset are relative to its top.
+        val fullHeight = (constraints.maxHeight - with(LocalDensity.current) { sheetTopInset.toPx() }).coerceAtLeast(0F)
         Box(Modifier.fillMaxSize()) {
             content()
             Scrim(
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
                 dismissContentDescription = dismissContentDescription,
                 onDismiss = {
                     if (sheetState.swipeableState.confirmValueChange(Hidden)) {
@@ -369,10 +381,17 @@ fun ModalBottomSheetLayout(
         }
         Surface(
             modifier =
-                Modifier
-                    .align(Alignment.TopCenter) // We offset from the top so we'll center from there
-                    .widthIn(max = MaxModalBottomSheetWidth)
-                    .fillMaxWidth()
+                if (sheetEndWidth.isSpecified) {
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .width(sheetEndWidth)
+                } else {
+                    Modifier
+                        .align(Alignment.TopCenter) // We offset from the top so we'll center from there
+                        .widthIn(max = MaxModalBottomSheetWidth)
+                        .fillMaxWidth()
+                }
+                    .padding(top = sheetTopInset)
                     .nestedScroll(
                         remember(sheetState.swipeableState, orientation) {
                             ConsumeSwipeWithinBottomSheetBoundsNestedScrollConnection(
@@ -410,9 +429,9 @@ fun ModalBottomSheetLayout(
                             Hidden -> fullHeight
                             HalfExpanded ->
                                 when {
-                                    sheetSize.height < fullHeight / 2f -> null
+                                    sheetSize.height < fullHeight * ModalBottomSheetDefaults.HalfExpandedFraction -> null
                                     sheetState.isSkipHalfExpanded -> null
-                                    else -> fullHeight / 2f
+                                    else -> fullHeight * ModalBottomSheetDefaults.HalfExpandedFraction
                                 }
 
                             Expanded ->
@@ -505,6 +524,12 @@ object ModalBottomSheetDefaults {
      * The default elevation used by [ModalBottomSheetLayout].
      */
     val Elevation = 16.dp
+
+    /**
+     * The fraction of the height below the `sheetTopInset` of [ModalBottomSheetLayout] that a half expanded sheet
+     * covers.
+     */
+    const val HalfExpandedFraction = 0.5f
 }
 
 private fun ConsumeSwipeWithinBottomSheetBoundsNestedScrollConnection(

@@ -20,11 +20,13 @@ import kotlin.time.Duration.Companion.seconds
 class CaptionDropSlotTest {
     // region isTypeCompatible
 
+    // @requirement(video-captions/adjust-caption-timing/drag-moves-caption)
     @Test
     fun `a caption is compatible with the caption lane`() {
         assertTrue(isTypeCompatible(caption(id = 1), captionTrack(caption(id = 2))))
     }
 
+    // @requirement(video-captions/adjust-caption-timing/drag-moves-caption)
     @Test
     fun `a caption is not compatible with an ordinary foreground track`() {
         assertFalse(isTypeCompatible(caption(id = 1), engineTrack(clip(id = 2, type = ClipType.Video))))
@@ -36,6 +38,7 @@ class CaptionDropSlotTest {
         assertFalse(isTypeCompatible(caption(id = 1), engineTrack()))
     }
 
+    // @requirement(video-captions/adjust-caption-timing/drag-moves-caption)
     @Test
     fun `a video is not compatible with the caption lane`() {
         val video = clip(id = 1, type = ClipType.Video)
@@ -72,6 +75,7 @@ class CaptionDropSlotTest {
     // endregion
     // region resolveDropZone — foreign clips stay out
 
+    // @requirement(video-captions/adjust-caption-timing/drag-moves-caption)
     @Test
     fun `a video is rejected anywhere at or above the lane's bottom edge`() {
         val lane = captionTrack(caption(id = 1))
@@ -131,6 +135,7 @@ class CaptionDropSlotTest {
     // endregion
     // region caption move — neighbouring captions remain fixed
 
+    // @requirement(video-captions/caption-order-and-lane/order-fixed)
     @Test
     fun `a caption move is clamped to the gap between its neighbours`() {
         val first = caption(id = 1, offset = 0.seconds, duration = 2.seconds)

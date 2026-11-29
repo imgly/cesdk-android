@@ -5,6 +5,7 @@ import ly.img.editor.base.engine.effectiveTextRange
 import ly.img.editor.base.engine.gradientColorStopsFrom
 import ly.img.editor.base.engine.isCaption
 import ly.img.editor.base.engine.setConicalGradientFill
+import ly.img.editor.base.engine.setConicalGradientRotation
 import ly.img.editor.base.engine.setDefaultGradient
 import ly.img.editor.base.engine.setFillType
 import ly.img.editor.base.engine.setGradientColorAt
@@ -58,7 +59,7 @@ fun EventsHandler.blockFillEvents(
             FillType.ConicalGradient,
             -> {
                 engine.block.getGradientColorStops(
-                    engine.block.getFill(block),
+                    engine.block.getFill(block)!!,
                     "fill/gradient/colors",
                 )
             }
@@ -108,13 +109,18 @@ fun EventsHandler.blockFillEvents(
             fillType == FillType.LinearGradient ||
             fillType == FillType.RadialGradient
         ) {
-            engine.block.setGradientColorAt(engine.block.getFill(block), it.index, it.color.toEngineColor())
+            engine.block.setGradientColorAt(engine.block.getFill(block)!!, it.index, it.color.toEngineColor())
         } else {
             throw UnsupportedOperationException("Fill type is not a gradient fill")
         }
     }
     register<OnChangeLinearGradientParams> {
-        engine.block.setLinearGradientRotation(engine.block.setFillType(block, FillType.LinearGradient), it.rotationInDegrees)
+        // The angle ruler of a conical gradient turns it around its center, so its type stays.
+        if (engine.block.getFillType(block) == FillType.ConicalGradient) {
+            engine.block.setConicalGradientRotation(engine.block.getFill(block)!!, it.rotationInDegrees)
+        } else {
+            engine.block.setLinearGradientRotation(engine.block.setFillType(block, FillType.LinearGradient), it.rotationInDegrees)
+        }
     }
     register<OnChangeRadialGradientParams> {
         engine.block.setRadialGradientFill(block, it.centerX, it.centerY, it.radius)

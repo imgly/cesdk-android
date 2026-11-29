@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ly.img.editor.compose.bottomsheet.SwipeableV2State
 import ly.img.editor.core.library.data.UploadAssetSourceType
 import ly.img.editor.core.ui.AnyComposable
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.library.components.LibraryNavigationBar
 import ly.img.editor.core.ui.library.util.LibraryEvent
 import ly.img.engine.DesignBlock
@@ -51,7 +52,7 @@ fun AddLibraryTabsSheet(
         modifier = Modifier.fillMaxSize(),
     ) {
         // 80.dp padding to accommodate for bottom nav bar
-        Surface(modifier = Modifier.padding(bottom = 80.dp)) {
+        Surface(modifier = Modifier.padding(bottom = 80.dp), color = UiDefaults.sheetColor) {
             AssetLibrary(
                 uiState = uiState,
                 onSearchFocus = onSearchFocus,

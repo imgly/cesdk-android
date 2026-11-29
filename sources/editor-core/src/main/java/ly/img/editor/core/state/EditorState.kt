@@ -3,6 +3,7 @@ package ly.img.editor.core.state
 import androidx.compose.runtime.Immutable
 import ly.img.editor.core.component.data.Insets
 import ly.img.editor.core.component.data.Size
+import ly.img.editor.core.configuration.EditorLayout
 import ly.img.editor.core.sheet.SheetState
 import ly.img.editor.core.sheet.SheetType
 import kotlin.time.Duration
@@ -28,6 +29,9 @@ import kotlin.time.Duration
  * @param dimensions the dimensions of various editor components.
  * @param minVideoDuration the minimum video duration constraint applied to video scenes.
  * @param maxVideoDuration the maximum video duration constraint applied to video scenes.
+ * @param layout the layout that the editor shows. It can differ from
+ * [ly.img.editor.core.configuration.EditorConfiguration.layout], the layout that the app asks for: it is
+ * [EditorLayout.STACKED] wherever [EditorLayout.SIDE_BY_SIDE] does not apply, such as on a phone in portrait.
  */
 @Immutable
 data class EditorState(
@@ -42,7 +46,38 @@ data class EditorState(
     val dimensions: Dimensions = Dimensions(),
     val minVideoDuration: Duration? = null,
     val maxVideoDuration: Duration? = null,
-)
+    val layout: EditorLayout = EditorLayout.STACKED,
+) {
+    /**
+     * Keeps the constructor of earlier releases, which have no [layout], so the state is [EditorLayout.STACKED].
+     */
+    constructor(
+        insets: Insets,
+        extraInsets: Insets,
+        activeSheet: SheetType?,
+        activeSheetState: SheetState?,
+        isTouchActive: Boolean,
+        isHistoryEnabled: Boolean,
+        isBackHandlerEnabled: Boolean,
+        viewMode: EditorViewMode,
+        dimensions: Dimensions,
+        minVideoDuration: Duration?,
+        maxVideoDuration: Duration?,
+    ) : this(
+        insets = insets,
+        extraInsets = extraInsets,
+        activeSheet = activeSheet,
+        activeSheetState = activeSheetState,
+        isTouchActive = isTouchActive,
+        isHistoryEnabled = isHistoryEnabled,
+        isBackHandlerEnabled = isBackHandlerEnabled,
+        viewMode = viewMode,
+        dimensions = dimensions,
+        minVideoDuration = minVideoDuration,
+        maxVideoDuration = maxVideoDuration,
+        layout = EditorLayout.STACKED,
+    )
+}
 
 /**
  * Class representing the view mode of the editor.

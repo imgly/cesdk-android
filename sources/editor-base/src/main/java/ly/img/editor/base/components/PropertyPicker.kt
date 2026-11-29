@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ly.img.editor.base.engine.PropertyText
-import ly.img.editor.core.theme.surface1
+import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.iconpack.Arrowdropdown
 import ly.img.editor.core.ui.iconpack.Check
 import ly.img.editor.core.ui.iconpack.IconPack
@@ -46,7 +46,7 @@ fun <T> PropertyPicker(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface1)
+            .background(UiDefaults.cardColor)
             .ifTrue(enabled) {
                 clickable { showMenu = true }
             }

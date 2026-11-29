@@ -5,12 +5,17 @@ import ly.img.editor.base.dock.options.format.SizeModeUi
 import ly.img.editor.base.dock.options.format.VerticalAlignment
 import ly.img.editor.base.dock.options.textonpath.TextOnPathUiState
 import ly.img.editor.base.engine.effectiveTextRange
+import ly.img.editor.base.engine.isCaption
+import ly.img.editor.base.engine.textFontSize
 import ly.img.editor.base.engine.textProperty
 import ly.img.editor.base.ui.BlockEvent.OnBoldToggle
+import ly.img.editor.base.ui.BlockEvent.OnChangeAutomaticFontSize
 import ly.img.editor.base.ui.BlockEvent.OnChangeClipping
 import ly.img.editor.base.ui.BlockEvent.OnChangeFont
 import ly.img.editor.base.ui.BlockEvent.OnChangeFontSize
 import ly.img.editor.base.ui.BlockEvent.OnChangeHorizontalAlignment
+import ly.img.editor.base.ui.BlockEvent.OnChangeHyphenation
+import ly.img.editor.base.ui.BlockEvent.OnChangeLanguageTag
 import ly.img.editor.base.ui.BlockEvent.OnChangeLetterCasing
 import ly.img.editor.base.ui.BlockEvent.OnChangeLetterSpacing
 import ly.img.editor.base.ui.BlockEvent.OnChangeLineHeight
@@ -22,6 +27,7 @@ import ly.img.editor.base.ui.BlockEvent.OnChangeTextOnPathFlipped
 import ly.img.editor.base.ui.BlockEvent.OnChangeTextOnPathOffset
 import ly.img.editor.base.ui.BlockEvent.OnChangeTypeface
 import ly.img.editor.base.ui.BlockEvent.OnChangeVerticalAlignment
+import ly.img.editor.base.ui.BlockEvent.OnInsertSoftHyphen
 import ly.img.editor.base.ui.BlockEvent.OnItalicToggle
 import ly.img.editor.base.ui.BlockEvent.OnSelectTextOnPath
 import ly.img.editor.base.ui.BlockEvent.OnStrikethroughToggle
@@ -35,6 +41,8 @@ import ly.img.engine.HorizontalAlignment
 import ly.img.engine.ListStyle
 import ly.img.engine.SizeMode
 import ly.img.engine.Typeface
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Register all events related to text block.
@@ -106,12 +114,46 @@ fun EventsHandler.textBlockEvents(
         onStrikethroughToggle()
     }
 
+    register<OnInsertSoftHyphen> {
+        // The cursor range is null outside text edit mode. It and `replaceText` both count UTF-16 units.
+        val cursor = engine.block.getTextCursorRange() ?: return@register
+        engine.block.replaceText(block, SOFT_HYPHEN, cursor.first, cursor.last)
+        val afterHyphen = cursor.first + 1
+        engine.block.setTextCursorRange(afterHyphen..afterHyphen)
+        engine.editor.addUndoStep()
+    }
+
     register<OnChangeFont> {
         onChangeFont(it.fontUri, it.typeface)
     }
 
+    // A size picked while Auto is on turns Auto off first, so the frame height grows to the text again.
     register<OnChangeFontSize> {
+        // Captions have no automatic font size property.
+        if (!engine.block.isCaption(block) && engine.block.getBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED)) {
+            engine.block.setHeightMode(block, SizeMode.AUTO)
+            engine.block.setBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED, false)
+        }
         engine.block.setTextFontSize(block, it.fontSize)
+    }
+
+    // On fixes the frame at its current size, so the fitted size shows. The range matches the web editor.
+    register<OnChangeAutomaticFontSize> {
+        if (engine.block.getBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED) == it.enabled) return@register
+        if (it.enabled) {
+            val fontSize = engine.block.textFontSize(block)
+            engine.block.setWidth(block, engine.block.getFrameWidth(block))
+            engine.block.setHeight(block, engine.block.getFrameHeight(block))
+            engine.block.setWidthMode(block, SizeMode.ABSOLUTE)
+            engine.block.setHeightMode(block, SizeMode.ABSOLUTE)
+            engine.block.setBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED, true)
+            engine.block.setFloat(block, "text/minAutomaticFontSize", (fontSize * 0.5f).roundToInt().toFloat())
+            engine.block.setFloat(block, "text/maxAutomaticFontSize", fontSize)
+        } else {
+            engine.block.setHeightMode(block, SizeMode.AUTO)
+            engine.block.setBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED, false)
+        }
+        engine.editor.addUndoStep()
     }
 
     register<OnChangeTypeface> {
@@ -172,6 +214,10 @@ fun EventsHandler.textBlockEvents(
 
             engine.block.setHeightMode(block, newHeightMode)
             engine.block.setWidthMode(block, newWidthMode)
+            // The engine fits the font size only in a fixed frame, so a frame that grows with its text ends Auto.
+            if (newHeightMode == SizeMode.AUTO) {
+                engine.block.setBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED, false)
+            }
             engine.editor.addUndoStep()
         }
     }
@@ -179,6 +225,25 @@ fun EventsHandler.textBlockEvents(
     register<OnChangeClipping> {
         engine.block.setBoolean(block, engine.block.textProperty(block, "clipLinesOutsideOfFrame"), it.enabled)
         engine.editor.addUndoStep()
+    }
+
+    // Off writes Manual, not None, so soft hyphens in the text still break.
+    register<OnChangeHyphenation> {
+        val hyphens = if (it.enabled) "Auto" else "Manual"
+        if (engine.block.getEnum(block, "text/hyphens") == hyphens) return@register
+        engine.block.setEnum(block, "text/hyphens", hyphens)
+        if (it.enabled && engine.block.getString(block, "text/languageTag").isEmpty()) {
+            val languageTag = defaultHyphenationLanguage(engine.editor.getHyphenationLanguages(), Locale.getDefault())
+            engine.block.setString(block, "text/languageTag", languageTag)
+        }
+        engine.editor.addUndoStep()
+    }
+
+    register<OnChangeLanguageTag> {
+        if (engine.block.getString(block, "text/languageTag") != it.languageTag) {
+            engine.block.setString(block, "text/languageTag", it.languageTag)
+            engine.editor.addUndoStep()
+        }
     }
 
     register<OnChangeLetterCasing> {
@@ -251,3 +316,18 @@ fun EventsHandler.textBlockEvents(
         engine.editor.addUndoStep()
     }
 }
+
+/**
+ * The tag that turning hyphenation on writes into an empty `text/languageTag`: the [locale] when [languages] has it,
+ * else its primary language, else "en-US". Engine tags are lower case, so the match ignores case.
+ */
+internal fun defaultHyphenationLanguage(
+    languages: List<String>,
+    locale: Locale,
+): String {
+    fun find(tag: String) = languages.firstOrNull { it.equals(tag, ignoreCase = true) }
+    return find(locale.toLanguageTag()) ?: find(locale.language) ?: "en-US"
+}
+
+private const val SOFT_HYPHEN = "\u00AD"
+private const val AUTOMATIC_FONT_SIZE_ENABLED = "text/automaticFontSizeEnabled"

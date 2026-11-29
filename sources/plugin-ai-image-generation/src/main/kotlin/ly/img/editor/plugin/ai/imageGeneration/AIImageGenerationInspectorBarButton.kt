@@ -70,8 +70,9 @@ fun InspectorBar.Button.rememberAIImageGeneration(
         }
         onClick = {
             editorContext.safeSelection?.designBlock?.let { block ->
+                val fill = editorContext.engine.block.getFill(block) ?: return@let
                 val initialImageUri = editorContext.engine.block.getString(
-                    editorContext.engine.block.getFill(block),
+                    fill,
                     "fill/image/imageFileURI",
                 )
 

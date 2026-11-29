@@ -21,24 +21,24 @@ fun EventsHandler.shapeOptionEvents(
     val block by inject(block)
 
     register<OnChangeStarInnerDiameter> {
-        engine.block.setFloat(engine.block.getShape(block), "shape/star/innerDiameter", it.diameter)
+        engine.block.setFloat(checkNotNull(engine.block.getShape(block)), "shape/star/innerDiameter", it.diameter)
     }
     register<OnChangeStarPoints> {
-        engine.block.setInt(engine.block.getShape(block), "shape/star/points", it.points.toInt())
+        engine.block.setInt(checkNotNull(engine.block.getShape(block)), "shape/star/points", it.points.toInt())
     }
     register<OnChangePolygonSides> {
-        engine.block.setInt(engine.block.getShape(block), "shape/polygon/sides", it.sides.toInt())
+        engine.block.setInt(checkNotNull(engine.block.getShape(block)), "shape/polygon/sides", it.sides.toInt())
     }
     register<OnChangePolygonCornerRadius> {
         engine.block.setFloat(
-            engine.block.getShape(block),
+            checkNotNull(engine.block.getShape(block)),
             "shape/polygon/cornerRadius",
             it.sides * engine.block.getSmallerSide(block) / 2f,
         )
     }
 
     register<OnChangeRectCornerRadius> {
-        val shape = engine.block.getShape(block)
+        val shape = checkNotNull(engine.block.getShape(block))
         val maxRadius = engine.block.getSmallerSide(block) / 2f
         engine.block.setFloat(shape, "shape/rect/cornerRadiusTL", it.topLeft * maxRadius)
         engine.block.setFloat(shape, "shape/rect/cornerRadiusTR", it.topRight * maxRadius)

@@ -47,9 +47,7 @@ internal fun CameraEnginePreview(
     }
 
     BoxWithConstraints(
-        modifier = modifier.pointerInput(Unit) {
-            detectZoomGestures(onZoom = { zoom -> cameraState.setZoomRatio(zoom) }, onZoomEnd = {})
-        },
+        modifier = modifier.pinchToZoom(cameraState),
     ) {
         AndroidView(
             factory = { previewView },
@@ -92,4 +90,11 @@ internal fun CameraEnginePreview(
             }
         }
     }
+}
+
+/**
+ * Zooms the camera with a pinch on the preview.
+ */
+internal fun Modifier.pinchToZoom(cameraState: CameraState): Modifier = pointerInput(cameraState) {
+    detectZoomGestures(onZoom = { zoom -> cameraState.setZoomRatio(zoom) }, onZoomEnd = {})
 }

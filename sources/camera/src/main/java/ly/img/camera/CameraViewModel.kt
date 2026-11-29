@@ -46,11 +46,11 @@ import ly.img.camera.core.Video
 import ly.img.camera.preview.CameraState
 import ly.img.camera.preview.LayoutState
 import ly.img.camera.preview.toCaptureOrientation
+import ly.img.camera.record.CameraXCaptureSource
 import ly.img.camera.record.CaptureOrientationState
-import ly.img.camera.record.PhotoCapture
+import ly.img.camera.record.CaptureSource
 import ly.img.camera.record.RecordingGeometry
 import ly.img.camera.record.RecordingManager
-import ly.img.camera.record.VideoRecorder
 import ly.img.camera.util.SingleEvent
 import ly.img.editor.core.ui.engine.Scope
 import ly.img.editor.core.ui.library.engine.setFrame
@@ -70,10 +70,17 @@ import kotlin.time.DurationUnit
 import androidx.compose.ui.geometry.Size as ComposeSize
 import kotlinx.coroutines.GlobalScope as CoroutineGlobalScope
 
+/**
+ * @param captureSource records the clips and takes the photos. Null uses the device camera; a test passes a stand-in.
+ */
 internal class CameraViewModel(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    captureSource: CaptureSource?,
 ) : AndroidViewModel(application) {
+    // The default ViewModel factory finds this constructor by its parameter types.
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(application, savedStateHandle, null)
+
     @OptIn(UnstableEngineApi::class)
     val engine = Engine.getInstance("ly.img.camera").also {
         it.idlingEnabled = true
@@ -141,15 +148,12 @@ internal class CameraViewModel(
         allowExceedingMaxDuration = cameraConfiguration.allowExceedingMaxDuration,
         photoClipDuration = cameraConfiguration.photoClipDuration,
         coroutineScope = viewModelScope,
-        videoRecorder = VideoRecorder(
+        captureSource = captureSource ?: CameraXCaptureSource(
             videoCaptureProvider = {
                 requireNotNull(cameraState.videoCaptureUseCase) {
-                    "VideoRecorder invoked in photo-only capture session — no VideoCapture use case bound."
+                    "Video recording invoked in photo-only capture session — no VideoCapture use case bound."
                 }
             },
-            filesDirProvider = { filesDirDeferred.await() },
-        ),
-        photoCapture = PhotoCapture(
             imageCaptureProvider = { cameraState.imageCaptureUseCase },
             filesDirProvider = { filesDirDeferred.await() },
         ),
@@ -320,7 +324,7 @@ internal class CameraViewModel(
             page = engine.scene.getPages()[0]
             primaryBlock = engine.block.findByName(RECT1_NAME)[0]
             secondaryBlock = engine.block.findByName(RECT2_NAME)[0]
-            pixelStreamFill1 = engine.block.getFill(primaryBlock)
+            pixelStreamFill1 = checkNotNull(engine.block.getFill(primaryBlock))
         }
 
         val scene = engine.scene.create()
@@ -422,7 +426,7 @@ internal class CameraViewModel(
                 captureOrientation.unlock()
                 updateReactionVideoOrientation()
             }
-            val fill = engine.block.getFill(secondaryBlock)
+            val fill = engine.block.getFill(secondaryBlock) ?: return
             engine.block.setPlaybackTime(fill, recordingManager.state.totalRecordedDuration.toDouble(DurationUnit.SECONDS))
         }
     }
@@ -456,7 +460,7 @@ internal class CameraViewModel(
     private fun loadVideo() {
         viewModelScope.launch {
             try {
-                val videoFill = engine.block.getFill(secondaryBlock)
+                val videoFill = checkNotNull(engine.block.getFill(secondaryBlock))
                 engine.block.forceLoadAVResource(videoFill)
                 val duration = engine.block.getAVResourceTotalDuration(videoFill)
                 engine.block.setDuration(secondaryBlock, duration)
@@ -474,7 +478,7 @@ internal class CameraViewModel(
         if (cameraMode !is CameraMode.Reaction) return
         if (reactionVideoIsPlaying == play) return
         reactionVideoIsPlaying = play
-        val fill = engine.block.getFill(secondaryBlock)
+        val fill = engine.block.getFill(secondaryBlock) ?: return
         engine.block.setPlaying(fill, play)
     }
 
@@ -549,6 +553,8 @@ internal class CameraViewModel(
 
     companion object {
         private const val RECT1_NAME = "Rect"
-        private const val RECT2_NAME = "Rect2"
+
+        // The tests find the block of a reaction's base video by this name.
+        internal const val RECT2_NAME = "Rect2"
     }
 }

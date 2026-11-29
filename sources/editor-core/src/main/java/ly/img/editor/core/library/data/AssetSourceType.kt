@@ -145,6 +145,15 @@ open class AssetSourceType(
         val AudioUploads by lazy {
             UploadAssetSourceType(sourceId = "ly.img.audio.upload", mimeTypeFilter = "audio/*")
         }
+
+        /**
+         * The default source type for font uploads. The fonts of one family share one typeface asset
+         * with the id `typeface-upload/<family>`.
+         * Note that the font list registers a local source with this id when the host has not registered one.
+         */
+        val TypefaceUploads by lazy {
+            UploadAssetSourceType(sourceId = "ly.img.typeface.upload", mimeTypeFilter = "font/*")
+        }
     }
 }
 

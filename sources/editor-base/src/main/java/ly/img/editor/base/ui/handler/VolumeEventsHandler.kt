@@ -26,7 +26,7 @@ fun EventsHandler.volumeEvents(
         val volumeBlock = if (DesignBlockType.get(engine.block.getType(block)) == DesignBlockType.Audio) {
             block
         } else {
-            engine.block.getFill(block)
+            checkNotNull(engine.block.getFill(block))
         }
         engine.block.setVolume(volumeBlock, volume)
         engine.block.setMuted(volumeBlock, volume == 0f)
@@ -36,7 +36,7 @@ fun EventsHandler.volumeEvents(
         val volumeBlock = if (DesignBlockType.get(engine.block.getType(block)) == DesignBlockType.Audio) {
             block
         } else {
-            engine.block.getFill(block)
+            checkNotNull(engine.block.getFill(block))
         }
         val volume = engine.block.getVolume(volumeBlock)
         val isMuted = engine.block.isMuted(volumeBlock)

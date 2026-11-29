@@ -22,6 +22,14 @@ val TypefaceLibraryCategory by lazy {
                     assetType = AssetType.Typeface,
                     expandContent = null,
                 ),
+                // A host without this source gets no assets from it, so the section stays empty.
+                LibraryContent.Section(
+                    sourceTypes = listOf(AssetSourceType.TypefaceUploads),
+                    showUpload = false,
+                    count = Int.MAX_VALUE,
+                    assetType = AssetType.Typeface,
+                    expandContent = null,
+                ),
             ),
         ),
     )

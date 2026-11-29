@@ -82,6 +82,7 @@ internal fun rememberGalleryPermissionRequest(
     fun computeStatus(): GalleryPermissionStatus {
         val hasPermission = SystemGalleryPermission.hasPermissionForMimeTypes(context, mimeTypeFilters)
         val hasSelections = SystemGalleryPermission.mode == SystemGalleryPermission.Mode.ALL ||
+            SystemGalleryPermission.mode == SystemGalleryPermission.Mode.SELECTED ||
             SystemGalleryPermission.selectedForMimeTypes(mimeTypeFilters).isNotEmpty()
         return GalleryPermissionStatus(hasPermission, hasSelections)
     }

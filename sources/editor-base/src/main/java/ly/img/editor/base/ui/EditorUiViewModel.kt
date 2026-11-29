@@ -135,9 +135,14 @@ import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.component.TimelineOwner
 import ly.img.editor.core.component.data.Size
 import ly.img.editor.core.configuration.EditorConfiguration
+import ly.img.editor.core.configuration.EditorLayout
 import ly.img.editor.core.currentLanguageCode
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.event.EditorEventHandler
+import ly.img.editor.core.iconpack.IconPack
+import ly.img.editor.core.iconpack.LibraryElements
+import ly.img.editor.core.iconpack.LibraryElementsOutline
+import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.library.data.AssetSourceType
 import ly.img.editor.core.library.data.SystemGalleryPermission
 import ly.img.editor.core.library.data.UploadAssetSourceType
@@ -157,6 +162,7 @@ import ly.img.editor.core.ui.engine.getCamera
 import ly.img.editor.core.ui.engine.getFillType
 import ly.img.editor.core.ui.engine.getScene
 import ly.img.editor.core.ui.engine.overrideAndRestore
+import ly.img.editor.core.ui.library.AddLibrarySheet
 import ly.img.editor.core.ui.library.AppearanceLibraryCategory
 import ly.img.editor.core.ui.library.CropAssetSourceType
 import ly.img.editor.core.ui.library.LibraryViewModel
@@ -176,6 +182,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(UnstableEditorApi::class)
 @Stable
@@ -224,7 +231,14 @@ class EditorUiViewModel(
     private val imgLyInsets = MutableStateFlow(Rect.Zero)
 
     private var bottomSheetHeight: Float = 0F
+    private var bottomSheetMaxHeight = 0F
+    private var keyboardHeight: Float = 0F
     private var bottomStaticContentHeight: Float = 0F
+    private var layout = EditorLayout.STACKED
+    private var isRtl = false
+    private var hasBottomPanel = false
+    private var isSideBySide = false
+    private var wasSideBySide = false
     private var bottomStaticContentFullHeight: Float = 0F
     private var closingSheetContent: BottomSheetContent? = null
     private val _bottomSheetContent = MutableStateFlow<BottomSheetContent?>(null)
@@ -284,7 +298,7 @@ class EditorUiViewModel(
                     pageIndex.update { currentPage }
                 }
                 updateInsets(
-                    bottomInset = max(bottomSheetHeight, bottomStaticContentHeight),
+                    bottomInset = max(canvasSheetHeight(), bottomStaticContentHeight),
                 )
             },
         )
@@ -390,11 +404,14 @@ class EditorUiViewModel(
         register<Event.OnNavigationBarSizeChange> { onNavigationBarSizeChange(it.widthDp, it.heightDp) }
         register<Event.OnBottomPanelSizeChange> { onBottomPanelSizeChange(it.widthDp, it.heightDp) }
         register<Event.OnDockSizeChange> { onDockSizeChange(it.widthDp, it.heightDp) }
+        register<Event.OnLayoutChange> { onLayoutChange(it.layout, it.isRtl, it.hasBottomPanel) }
         register<Event.OnInspectorBarSizeChange> { onInspectorBarSizeChange(it.widthDp, it.heightDp) }
         register<Event.OnKeyboardHeightChange> { onKeyboardHeightChange(it.heightInDp) }
         register<Event.OnPause> { timelineState?.playerState?.pause() }
         register<Event.OnPage> { setPage(it.page) }
         register<Event.OnAddPage> { onAddPage(it.index) }
+        register<Event.OnAddPageFromTemplate> { onAddPageFromTemplate(it.index) }
+        register<Event.OnInsertPageTemplate> { onInsertPageTemplate(it.templateUri, it.index) }
         register<Event.OnPagesModePageSelectionChange> { onPagesSelectionChange(it.page) }
         register<Event.OnPagesModePageBind> { onPagesModePageBind(it.page, it.pageHeight) }
         register<Event.OnSystemCameraClick> {
@@ -1487,49 +1504,6 @@ class EditorUiViewModel(
         }.let(::send)
     }
 
-    private fun copyCaptureToMediaStore(
-        context: android.content.Context,
-        sourceUri: android.net.Uri,
-        isVideo: Boolean,
-    ): android.net.Uri? {
-        val resolver = context.contentResolver
-        val timestamp = System.currentTimeMillis()
-        val fileName = if (isVideo) "VID_$timestamp.mp4" else "IMG_$timestamp.jpg"
-        val collection = if (isVideo) {
-            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        }
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, if (isVideo) "video/mp4" else "image/jpeg")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.DATE_TAKEN, timestamp)
-                put(
-                    MediaStore.MediaColumns.RELATIVE_PATH,
-                    if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES,
-                )
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-        val destination = resolver.insert(collection, values) ?: return null
-        return try {
-            resolver.openOutputStream(destination)?.use { output ->
-                resolver.openInputStream(sourceUri)?.use { input ->
-                    input.copyTo(output)
-                } ?: throw IllegalStateException("Unable to open camera result stream")
-            } ?: throw IllegalStateException("Unable to open MediaStore output stream")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val completeValues = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                resolver.update(destination, completeValues, null, null)
-            }
-            destination
-        } catch (throwable: Throwable) {
-            resolver.delete(destination, null, null)
-            null
-        }
-    }
-
     private fun copyCaptureToLegacyGallery(
         context: android.content.Context,
         sourceUri: android.net.Uri,
@@ -1611,6 +1585,18 @@ class EditorUiViewModel(
         if (closingSheetContent?.isFloating == true) return
 
         bottomSheetHeight = heightInDp
+        bottomSheetMaxHeight = sheetMaxHeightInDp
+        // Side by side, the sheet covers only the column, so the canvas keeps its insets and its zoom.
+        if (isSideBySide) return
+        applySheetHeight(heightInDp, sheetMaxHeightInDp)
+    }
+
+    /** Fits the stacked bottom panel and the canvas insets to a sheet of [heightInDp]. */
+    private fun applySheetHeight(
+        heightInDp: Float,
+        sheetMaxHeightInDp: Float,
+    ) {
+        val bottomSheetContent = bottomSheetContent.value
         if (bottomStaticContentFullHeight > sheetMaxHeightInDp && bottomSheetContent != null) {
             _uiState.update {
                 it.copy(
@@ -1622,7 +1608,7 @@ class EditorUiViewModel(
             _uiState.update {
                 it.copy(bottomPanelMaxHeightInDp = Float.MAX_VALUE)
             }
-            updateInsets(bottomInset = max(heightInDp, bottomStaticContentHeight))
+            updateInsets(bottomInset = max(max(heightInDp, bottomStaticContentHeight), keyboardInsetAcrossLayouts()))
         }
     }
 
@@ -1634,7 +1620,7 @@ class EditorUiViewModel(
             update = { it.copy(editor = Size(widthInDp.dp, heightInDp.dp)) },
         ) {
             val keepsUserZoom = keepsUserZoomOnResize()
-            updateInsets(zoomToPage = !keepsUserZoom, clampOnly = keepsUserZoom)
+            applyLayout(zoomToPage = !keepsUserZoom, clampOnly = keepsUserZoom)
         }
     }
 
@@ -1664,7 +1650,21 @@ class EditorUiViewModel(
             update = { it.copy(bottomPanel = Size(widthInDp.dp, heightInDp.dp)) },
         ) {
             onBottomStaticContentChange()
+            seedStackedPanelHeightUnderOpenSheet(heightInDp)
         }
+    }
+
+    /**
+     * An editor that opened side by side and carried a sheet into stacked never measured its stacked panel without a
+     * sheet, so the panel cannot shrink under the sheet. The panel's first stacked report gives that height. An editor
+     * that was never side by side keeps a panel that appears under a sheet at its height.
+     */
+    private fun seedStackedPanelHeightUnderOpenSheet(panelHeightInDp: Float) {
+        val sheetContent = bottomSheetContent.value
+        if (!wasSideBySide || isSideBySide || bottomStaticContentFullHeight != 0F || panelHeightInDp <= 0F) return
+        if (sheetContent == null || sheetContent.isFloating || bottomSheetHeight <= 0F) return
+        bottomStaticContentFullHeight = bottomStaticHeight()
+        applySheetHeight(bottomSheetHeight, bottomSheetMaxHeight)
     }
 
     private fun onDockSizeChange(
@@ -1701,16 +1701,130 @@ class EditorUiViewModel(
         }
     }
 
-    private fun onBottomStaticContentChange() {
-        val heightInDp = publicState.value.dimensions.run {
-            bottomPanel.height.value + dock.height.value
+    /** The height that the open sheet covers at the bottom of the canvas. Side by side, the sheet sits in the column. */
+    private fun canvasSheetHeight(): Float = if (isSideBySide) 0F else bottomSheetHeight
+
+    /** The height that the bottom panel and the dock cover at the bottom of the canvas. */
+    private fun bottomStaticHeight(): Float {
+        if (isSideBySide) return 0F
+        return publicState.value.dimensions.run { bottomPanel.height.value + dock.height.value }
+    }
+
+    private fun onLayoutChange(
+        layout: EditorLayout,
+        isRtl: Boolean,
+        hasBottomPanel: Boolean,
+    ) {
+        if (this.layout == layout && this.isRtl == isRtl && this.hasBottomPanel == hasBottomPanel) return
+        val isSameResult = this.isRtl == isRtl &&
+            layout.isSideBySide(publicState.value.dimensions.editor, hasBottomPanel) == isSideBySide
+        this.layout = layout
+        this.isRtl = isRtl
+        this.hasBottomPanel = hasBottomPanel
+        // Such as a new layout on a phone in portrait, which stays stacked: the screen does not change, so nothing needs a zoom.
+        if (isSameResult) return
+        // The first layout comes before the scene, and updateInsets zooms only once the scene is loaded.
+        val keepsUserZoom = keepsUserZoomOnResize()
+        applyLayout(zoomToPage = !keepsUserZoom, clampOnly = keepsUserZoom)
+    }
+
+    /**
+     * Resolves [layout] for the current editor size, publishes the result as [EditorState.layout] and applies the
+     * insets of the resolved layout in one [updateInsets] call.
+     */
+    private fun applyLayout(
+        zoomToPage: Boolean,
+        clampOnly: Boolean = false,
+    ) {
+        val editor = publicState.value.dimensions.editor
+        val isSideBySide = layout.isSideBySide(editor, hasBottomPanel)
+        val columnWidth = if (isSideBySide) sideBySideColumnWidth(editor).value else 0F
+        val leftInset = if (isRtl) columnWidth else 0F
+        val rightInset = if (isRtl) 0F else columnWidth
+        if (isSideBySide == this.isSideBySide) {
+            // A resize in the same layout. In stacked, the left and right insets stay 0.
+            updateInsets(leftInset = leftInset, rightInset = rightInset, zoomToPage = zoomToPage, clampOnly = clampOnly)
+            return
         }
+        this.isSideBySide = isSideBySide
+        publicState.update { it.copy(layout = if (isSideBySide) EditorLayout.SIDE_BY_SIDE else EditorLayout.STACKED) }
+        if (isSideBySide) {
+            wasSideBySide = true
+            // Only the stacked panel reads this limit, and a sheet that closes side by side does not reset it, so a
+            // switch into side by side does. A switch back with a sheet open sets it again below.
+            _uiState.update { it.copy(bottomPanelMaxHeightInDp = Float.MAX_VALUE) }
+        }
+        // The panel and the dock report their sizes again from the other slot, so one zoom waits for them.
+        if (isSceneLoaded.value) scheduleLayoutSwitchZoom()
+        val staticHeight = updateBottomStaticContentHeight()
+        updateInsets(
+            bottomInset = max(max(canvasSheetHeight(), staticHeight), keyboardInsetAcrossLayouts()),
+            leftInset = leftInset,
+            rightInset = rightInset,
+            zoomToPage = zoomToPage,
+            clampOnly = clampOnly,
+        )
+        // The sheet reports no new height after a switch, so the stacked panel catches up with an open sheet here.
+        val sheetContent = bottomSheetContent.value
+        if (!isSideBySide && sheetContent != null && !sheetContent.isFloating && bottomSheetHeight > 0F) {
+            applySheetHeight(bottomSheetHeight, bottomSheetMaxHeight)
+        }
+    }
+
+    private var layoutSwitchZoomJob: Job? = null
+    private var layoutSwitchZoomsToPage = false
+    private var layoutSwitchClampsOnly = false
+
+    /**
+     * Collects the zooms that a layout switch causes into one, after the moved components stop reporting new sizes.
+     * A resize that keeps the user's zoom asks for [clampOnly], and a zoom to the page wins over it. The caller asks
+     * with the insets of the old layout, so the zoom asks again: a zoom that the new canvas fits at or above goes to
+     * the page. A canvas that the insets fill has no fit, so there the caller's answer stays.
+     */
+    private fun scheduleLayoutSwitchZoom(
+        zoomToPage: Boolean = false,
+        clampOnly: Boolean = false,
+    ) {
+        layoutSwitchZoomsToPage = layoutSwitchZoomsToPage || zoomToPage
+        layoutSwitchClampsOnly = layoutSwitchClampsOnly || clampOnly
+        layoutSwitchZoomJob?.cancel()
+        layoutSwitchZoomJob = viewModelScope.launch {
+            delay(LAYOUT_SWITCH_SETTLE_DELAY)
+            val keepsUserZoom = canvasFitZoomLevel() == null || keepsUserZoomOnResize()
+            val clampsOnly = layoutSwitchClampsOnly && !layoutSwitchZoomsToPage && keepsUserZoom
+            val forceZoomToPage = layoutSwitchZoomsToPage || (layoutSwitchClampsOnly && !clampsOnly)
+            layoutSwitchZoomsToPage = false
+            layoutSwitchClampsOnly = false
+            layoutSwitchZoomJob = null
+            if (publicState.value.viewMode is EditorViewMode.Edit) {
+                zoom(forceZoomToPage = forceZoomToPage, clampOnly = clampsOnly, updatesZoomLimits = true)
+            }
+        }
+    }
+
+    /**
+     * Stores the height of the bottom panel and the dock for the sheet logic, and returns it. While a sheet closes, the
+     * stored full height keeps its value.
+     */
+    private fun updateBottomStaticContentHeight(): Float {
+        if (isSideBySide) {
+            // The panel and the dock cover no canvas. The full height keeps its stacked value, which fits the stacked
+            // panel to a sheet that stays open across a switch back.
+            bottomStaticContentHeight = 0F
+            return 0F
+        }
+        val heightInDp = bottomStaticHeight()
         this.bottomStaticContentHeight = when {
             this.bottomSheetContent.value != null -> heightInDp
             this.closingSheetContent == null -> heightInDp.also { this.bottomStaticContentFullHeight = it }
             else -> bottomStaticContentFullHeight
         }
-        val bottomInset = max(bottomSheetHeight, heightInDp)
+        return heightInDp
+    }
+
+    private fun onBottomStaticContentChange() {
+        val heightInDp = updateBottomStaticContentHeight()
+        val bottomInset = max(max(canvasSheetHeight(), heightInDp), keyboardInsetAcrossLayouts())
         // As in onNavigationBarSizeChange.
         if (bottomInset == imgLyInsets.value.bottom) {
             return
@@ -1725,10 +1839,16 @@ class EditorUiViewModel(
         engine.editor.setEditMode(TRANSFORM_EDIT_MODE)
     }
 
+    /**
+     * The keyboard height for a bottom inset that the layout, the bottom panel or the sheet writes. A layout switch
+     * makes all three write while the keyboard is open, and the hidden sheet can write last. An editor that was never
+     * side by side writes these insets without the keyboard.
+     */
+    private fun keyboardInsetAcrossLayouts(): Float = if (wasSideBySide) keyboardHeight else 0F
+
     private fun onKeyboardHeightChange(heightInDp: Float) {
-        val staticHeightInDp = publicState.value.dimensions.run {
-            bottomPanel.height.value + dock.height.value
-        }
+        keyboardHeight = heightInDp
+        val staticHeightInDp = bottomStaticHeight()
         updateInsets(
             bottomInset = max(heightInDp, staticHeightInDp),
         )
@@ -1754,6 +1874,47 @@ class EditorUiViewModel(
         engine.block.setFillType(newPage, FillType.Color)
         engine.block.insertChild(parent, newPage, index)
         engine.editor.addUndoStep()
+    }
+
+    private fun onAddPageFromTemplate(index: Int) {
+        val sourceIds = _uiState.value.pagesState?.pageTemplateSourceIds?.takeIf { it.isNotEmpty() } ?: return
+        val libraryCategory = LibraryCategory(
+            tabTitleRes = R.string.ly_img_editor_asset_library_title_page_templates,
+            tabSelectedIcon = IconPack.LibraryElements,
+            tabUnselectedIcon = IconPack.LibraryElementsOutline,
+            content = pageTemplateLibraryContent(sourceIds),
+        )
+        val sheetType = SheetType.LibraryAdd()
+        SheetType.Custom(style = sheetType.style) {
+            AddLibrarySheet(
+                libraryCategory = libraryCategory,
+                addToBackgroundTrack = false,
+                onClose = { send(EditorEvent.Sheet.Close(animate = true)) },
+                onCloseAssetDetails = { send(Event.OnHideScrimSheet) },
+                onSearchFocus = { send(EditorEvent.Sheet.Expand(animate = true)) },
+                showAnyComposable = {},
+                launchGetContent = { _, _, _ -> },
+                launchCamera = { _, _ -> },
+                onAssetClick = { wrappedAsset ->
+                    onPageTemplatePicked(
+                        uri = wrappedAsset.asset.meta?.get("uri"),
+                        insert = { send(Event.OnInsertPageTemplate(templateUri = Uri.parse(it), index = index)) },
+                        close = { send(EditorEvent.Sheet.Close(animate = true)) },
+                    )
+                },
+            )
+        }.let { send(EditorEvent.Sheet.Open(it)) }
+    }
+
+    private fun onInsertPageTemplate(
+        templateUri: Uri,
+        index: Int,
+    ) {
+        viewModelScope.launch {
+            // The engine adds the undo step, and the history update selects the new page in the pages state.
+            runCatching { engine.scene.insertPageTemplate(templateUri = templateUri, index = index) }
+                .onFailure { sendSingleEvent(SingleEvent.SnackbarError(it)) }
+        }
     }
 
     private fun updateEditorPagesState() {
@@ -1953,7 +2114,11 @@ class EditorUiViewModel(
         // zooms to backdrop instead, there will be a jump. This way we leave entire control of preview
         // and pages modes fully on starter kit side.
         if (isSceneLoaded.value && publicState.value.viewMode is EditorViewMode.Edit) {
-            zoom(forceZoomToPage = zoomToPage, clampOnly = clampOnly)
+            if (layoutSwitchZoomJob != null) {
+                scheduleLayoutSwitchZoom(zoomToPage, clampOnly)
+            } else {
+                zoom(forceZoomToPage = zoomToPage, clampOnly = clampOnly)
+            }
         }
     }
 
@@ -1996,11 +2161,17 @@ class EditorUiViewModel(
         return engine.scene.getZoomLevel() * min(width / pageFrame.width(), height / pageFrame.height())
     }
 
-    /** @param clampOnly keeps the zoom level, also when nothing is selected. */
+    /**
+     * @param clampOnly keeps the zoom level, also when nothing is selected.
+     * @param updatesZoomLimits sets the zoom limits for the current insets also when [clampOnly] keeps the zoom. Only
+     * the zoom after a layout switch asks for it: during a resize the canvas has no settled size, and the engine lowers
+     * a kept zoom to limits that it takes from that size.
+     */
     @OptIn(UnstableEngineApi::class)
     private fun zoom(
         forceZoomToPage: Boolean = false,
         clampOnly: Boolean = false,
+        updatesZoomLimits: Boolean = false,
     ): Job {
         zoomJob?.cancel()
         return viewModelScope
@@ -2029,20 +2200,30 @@ class EditorUiViewModel(
                     scaledPaddingBottom = extraInsets.bottom.value,
                 )
 
-                if (shouldZoomToPage) {
+                val newFitZoomLevel = if (clampOnly) canvasFitZoomLevel() else null
+                // A kept zoom needs the limits of the new insets too, otherwise the page cannot zoom out to its new fit.
+                // A kept zoom above the default maximum raises the maximum to it, otherwise the engine lowers the zoom to
+                // keep. A zoom to the page sets the default again.
+                val keptZoomMaxLimit = newFitZoomLevel?.takeIf { updatesZoomLimits }?.let {
+                    max(MAX_ZOOM_OVER_FIT, engine.scene.getZoomLevel() / it)
+                }
+                val maxZoomLimit = keptZoomMaxLimit ?: MAX_ZOOM_OVER_FIT
+                if (shouldZoomToPage || keptZoomMaxLimit != null) {
                     engine.scene.enableCameraZoomClamping(
                         blocks = blocks,
                         minZoomLimit = 1.0F,
-                        maxZoomLimit = 5.0F,
+                        maxZoomLimit = maxZoomLimit,
                         paddingLeft = currentInsets.left.value,
                         paddingTop = currentInsets.top.value,
                         paddingRight = currentInsets.right.value,
                         paddingBottom = currentInsets.bottom.value,
                     )
+                }
+                if (shouldZoomToPage) {
                     engine.zoomToPage(pageIndex.value, currentInsets)
                     fitToPageZoomLevel = engine.scene.getZoomLevel()
                 } else if (clampOnly) {
-                    fitToPageZoomLevel = canvasFitZoomLevel() ?: fitToPageZoomLevel
+                    fitToPageZoomLevel = newFitZoomLevel ?: fitToPageZoomLevel
                 }
 
                 val selectedDesignBlock = selectedBlock?.designBlock
@@ -2061,18 +2242,14 @@ class EditorUiViewModel(
                         var newCameraPosY = oldCameraPosY
                         val canvasWidthDp = engine.block.getFloat(camera, "camera/resolution/width") /
                             engine.block.getFloat(camera, "camera/pixelRatio")
+                        // The column covers the canvas beside the left or the right inset. The extra insets cover none, so
+                        // they stay out: in stacked, a block pans only when its centre is off the canvas.
+                        val visibleLeft = imgLyInsets.value.left
+                        val visibleRight = canvasWidthDp - imgLyInsets.value.right
                         val selectedBlockCenterX = boundingBoxRect.centerX()
 
-                        if (selectedBlockCenterX > canvasWidthDp) {
-                            newCameraPosX = oldCameraPosX +
-                                engine.dpToCanvasUnit(
-                                    (canvasWidthDp / 2 - boundingBoxRect.width() / 2) + (boundingBoxRect.right - canvasWidthDp),
-                                )
-                        } else if (selectedBlockCenterX < 0) {
-                            newCameraPosX = oldCameraPosX -
-                                engine.dpToCanvasUnit(
-                                    (canvasWidthDp / 2 - boundingBoxRect.width() / 2) - boundingBoxRect.left,
-                                )
+                        if (selectedBlockCenterX > visibleRight || selectedBlockCenterX < visibleLeft) {
+                            newCameraPosX = oldCameraPosX + engine.dpToCanvasUnit(selectedBlockCenterX - (visibleLeft + visibleRight) / 2)
                         }
 
                         // bottom sheet is covering more than 50% of selected block
@@ -2401,7 +2578,7 @@ class EditorUiViewModel(
                 }
                 if (bottomSheetContent.value is CropBottomSheetContent) {
                     updateInsets(
-                        bottomInset = max(bottomSheetHeight, bottomStaticContentHeight),
+                        bottomInset = max(canvasSheetHeight(), bottomStaticContentHeight),
                         zoomToPage = getBlockForEvents()?.designBlock?.let { engine.block.getType(it) == DesignBlockType.Page.key } == true,
                     )
                 }
@@ -2618,6 +2795,60 @@ class EditorUiViewModel(
 
     companion object {
         private const val MAX_THUMBNAIL_CACHE_SIZE = 50
+
+        // The largest zoom, as a multiple of the zoom that fits the page.
+        private const val MAX_ZOOM_OVER_FIT = 5.0F
+
+        // Each new size report from a moved component restarts the wait, so it must be longer than the gap between two
+        // reports of one switch, otherwise the switch zooms more than once. A longer wait delays that zoom.
+        private val LAYOUT_SWITCH_SETTLE_DELAY = 150.milliseconds
+    }
+}
+
+/**
+ * Copies the capture at [sourceUri] into the shared gallery and returns its MediaStore URI, or null when the copy fails.
+ */
+internal fun copyCaptureToMediaStore(
+    context: android.content.Context,
+    sourceUri: android.net.Uri,
+    isVideo: Boolean,
+): android.net.Uri? {
+    val resolver = context.contentResolver
+    val timestamp = System.currentTimeMillis()
+    val fileName = if (isVideo) "VID_$timestamp.mp4" else "IMG_$timestamp.jpg"
+    val collection = if (isVideo) {
+        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    } else {
+        MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    }
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+        put(MediaStore.MediaColumns.MIME_TYPE, if (isVideo) "video/mp4" else "image/jpeg")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.MediaColumns.DATE_TAKEN, timestamp)
+            put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES,
+            )
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+    }
+    val destination = resolver.insert(collection, values) ?: return null
+    return try {
+        resolver.openOutputStream(destination)?.use { output ->
+            resolver.openInputStream(sourceUri)?.use { input ->
+                input.copyTo(output)
+            } ?: throw IllegalStateException("Unable to open camera result stream")
+        } ?: throw IllegalStateException("Unable to open MediaStore output stream")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val completeValues = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            resolver.update(destination, completeValues, null, null)
+        }
+        destination
+    } catch (throwable: Throwable) {
+        // The delete can throw too, and the caller's coroutine has no handler, so it would crash the app.
+        runCatching { resolver.delete(destination, null, null) }
+        null
     }
 }
 
