@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ly.img.editor.base.engine.PropertyText
@@ -33,6 +35,8 @@ import ly.img.editor.core.ui.iconpack.Arrowdropdown
 import ly.img.editor.core.ui.iconpack.Check
 import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.utils.ifTrue
+
+private const val MAX_MENU_HEIGHT_FRACTION = 0.6f
 
 @Composable
 fun <T> PropertyPicker(
@@ -81,9 +85,13 @@ fun <T> PropertyPicker(
                 )
                 Box {
                     Icon(IconPack.Arrowdropdown, contentDescription = null)
+                    // A long list (such as the hyphenation languages) must not grow past the screen: the menu's
+                    // popup can draw under the navigation bar, where its last items cannot be scrolled to or tapped.
+                    val maxMenuHeight = (LocalConfiguration.current.screenHeightDp * MAX_MENU_HEIGHT_FRACTION).dp
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
+                        modifier = Modifier.heightIn(max = maxMenuHeight),
                     ) {
                         properties.forEach { property ->
                             if (property.selectable) {

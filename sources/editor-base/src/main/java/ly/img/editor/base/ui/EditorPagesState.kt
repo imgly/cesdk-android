@@ -179,13 +179,13 @@ private fun createEditorPagesState(
             EditorPagesState.DockOption(
                 titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_move_up,
                 icon = EditorIcon.Vector(IconPack.Moveup),
-                enabled = selectedPageIndex != 0,
+                enabled = engine.canSwapPages(pages, selectedPageIndex, selectedPageIndex - 1),
                 actions = listOf(BlockEvent.OnBackwardNonSelected(selectedPageBlock)),
             ).let(::add)
             EditorPagesState.DockOption(
                 titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_move_down,
                 icon = EditorIcon.Vector(IconPack.Movedown),
-                enabled = selectedPageIndex != pages.lastIndex,
+                enabled = engine.canSwapPages(pages, selectedPageIndex, selectedPageIndex + 1),
                 actions = listOf(BlockEvent.OnForwardNonSelected(selectedPageBlock)),
             ).let(::add)
         }
@@ -203,12 +203,15 @@ private fun createEditorPagesState(
                 actions = listOf(BlockEvent.OnDuplicateNonSelected(selectedPageBlock)),
             ).let(::add)
         }
-        EditorPagesState.DockOption(
-            titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_resize,
-            icon = EditorIcon.Vector(CoreIconPack.Resize),
-            enabled = true,
-            actions = listOf(EditorEvent.Sheet.Open(SheetType.ResizeAll())),
-        ).let(::add)
+        // Resize applies one size to all pages, and the engine refuses it when any page is transform-locked.
+        if (pages.none { engine.block.isTransformLocked(it.block) }) {
+            EditorPagesState.DockOption(
+                titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_resize,
+                icon = EditorIcon.Vector(CoreIconPack.Resize),
+                enabled = true,
+                actions = listOf(EditorEvent.Sheet.Open(SheetType.ResizeAll())),
+            ).let(::add)
+        }
         if (pages.size > 1 && engine.isDeleteAllowed(selectedPageBlock)) {
             EditorPagesState.DockOption(
                 titleRes = R.string.ly_img_editor_pages_view_mode_dock_button_delete,
@@ -234,4 +237,14 @@ private fun createEditorPagesState(
             engine.asset.getSourceSupportedMimeTypes(it)
         },
     )
+}
+
+/** A page with a locked transform neither moves nor is passed by one. */
+private fun Engine.canSwapPages(
+    pages: List<EditorPagesState.Page>,
+    index: Int,
+    neighbourIndex: Int,
+): Boolean {
+    val neighbour = pages.getOrNull(neighbourIndex) ?: return false
+    return !block.isTransformLocked(pages[index].block) && !block.isTransformLocked(neighbour.block)
 }
