@@ -14,6 +14,7 @@ import ly.img.engine.DesignBlock
 import ly.img.engine.DesignUnit
 import ly.img.engine.Engine
 import ly.img.engine.FontUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 suspend fun createAllPageResizeUiState(
@@ -56,14 +57,20 @@ suspend fun createCropUiState(
     canRevertToOriginalRatio = runCatching { engine.block.canRevertToOriginalRatio(designBlock) }.getOrDefault(false),
     selectedAssetKey = selectedAssetKey,
     contentFillMode = engine.block.getContentFillMode(designBlock),
-    resizeState = ResizeUiState(
-        width = engine.block.getWidth(engine.getPage(0)),
-        height = engine.block.getHeight(engine.getPage(0)),
-        dpi = engine.block.getFloat(engine.getScene(), SCENE_DPI).roundToInt(),
-        pixelScaleFactor = engine.block.getFloat(engine.getScene(), SCENE_PIXEL_SCALE_FACTOR),
-        unit = engine.scene.getDesignUnit().let { unit -> UNIT_ENTRIES.find { it.native == unit } ?: UNIT_ENTRIES.last() },
-        fontUnit = engine.scene.getFontSizeUnit(),
-    ),
+    resizeState = engine.getPage(0).let { page ->
+        // A spread is one page block, so the chip shows the size of its page slices. A side is Mixed when the pages
+        // that Apply resizes differ on it.
+        val targetPages = if (cropMode.applyOnAllPages) engine.scene.getPages() else listOf(page)
+        val pages = targetPages.flatMap { engine.block.getPageSlices(it).ifEmpty { listOf(it) } }
+        ResizeUiState(
+            dpi = engine.block.getFloat(engine.getScene(), SCENE_DPI).roundToInt(),
+            pixelScaleFactor = engine.block.getFloat(engine.getScene(), SCENE_PIXEL_SCALE_FACTOR),
+            unit = engine.scene.getDesignUnit().let { unit -> UNIT_ENTRIES.find { it.native == unit } ?: UNIT_ENTRIES.last() },
+            fontUnit = engine.scene.getFontSizeUnit(),
+            pageWidth = pages.map { engine.block.getWidth(it) }.commonValue(),
+            pageHeight = pages.map { engine.block.getHeight(it) }.commonValue(),
+        )
+    },
     cropMode = cropMode,
     groups = getGroups(
         engine,
@@ -173,14 +180,20 @@ data class CropUiState(
 }
 
 data class ResizeUiState(
-    val width: Float,
-    val height: Float,
     val dpi: Int,
     val pixelScaleFactor: Float,
     val unit: DesignUnitEntry,
     val units: List<DesignUnitEntry> = UNIT_ENTRIES,
     val fontUnit: FontUnit = FontUnit.POINT,
+    /** The width of each page of a spread, or null when the widths differ. */
+    val pageWidth: Float?,
+    /** The height of each page of a spread, or null when the heights differ. */
+    val pageHeight: Float?,
 )
+
+private fun List<Float>.commonValue(): Float? = first().takeIf { value -> all { abs(it - value) < SIZE_TOLERANCE } }
+
+private const val SIZE_TOLERANCE = 0.01F
 
 data class DesignUnitEntry(
     val titleRes: Int,

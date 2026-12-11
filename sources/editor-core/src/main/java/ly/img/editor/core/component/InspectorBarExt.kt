@@ -51,6 +51,7 @@ import ly.img.editor.core.iconpack.LayersOutline
 import ly.img.editor.core.iconpack.Music
 import ly.img.editor.core.iconpack.Rabbit
 import ly.img.editor.core.iconpack.ReorderHorizontally
+import ly.img.editor.core.iconpack.Repeat
 import ly.img.editor.core.iconpack.Replace
 import ly.img.editor.core.iconpack.SelectGroup
 import ly.img.editor.core.iconpack.ShapeIcon
@@ -67,6 +68,7 @@ import ly.img.editor.core.library.data.AssetSourceType
 import ly.img.editor.core.sheet.SheetType
 import ly.img.editor.core.ui.EditorIcon
 import ly.img.engine.BlockApi
+import ly.img.engine.BlockEdit
 import ly.img.engine.CMYKColor
 import ly.img.engine.ColorSpace
 import ly.img.engine.DesignBlock
@@ -77,6 +79,7 @@ import ly.img.engine.EngineErrorCode
 import ly.img.engine.EngineException
 import ly.img.engine.FillType
 import ly.img.engine.GradientColorStop
+import ly.img.engine.GrayColor
 import ly.img.engine.RGBAColor
 import ly.img.engine.ShapeType
 import ly.img.engine.SpotColor
@@ -87,7 +90,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val KIND_STICKER = "sticker"
 private const val KIND_ANIMATED_STICKER = "animatedSticker"
 private const val KIND_VOICEOVER = "voiceover"
-private const val VOLUME_SPEED_CUTOFF = 3f
+private const val VOLUME_SPEED_CUTOFF = 10f
 
 private fun Selection.isAnyKindOfSticker(): Boolean = this.kind == KIND_STICKER || this.kind == KIND_ANIMATED_STICKER
 
@@ -307,7 +310,11 @@ fun InspectorBar.Button.rememberAdjustments(builder: InspectorBar.ButtonBuilder.
         visible = {
             remember(this) {
                 editorContext.selection.isNotAnyKindOfSticker() &&
-                    (editorContext.selection.fillType == FillType.Image || editorContext.selection.fillType == FillType.Video) &&
+                    (
+                        editorContext.selection.type == DesignBlockType.Text ||
+                            editorContext.selection.fillType == FillType.Image ||
+                            editorContext.selection.fillType == FillType.Video
+                    ) &&
                     editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "appearance/adjustments")
             }
         }
@@ -342,7 +349,11 @@ fun InspectorBar.Button.rememberFilter(builder: InspectorBar.ButtonBuilder.() ->
         visible = {
             remember(this) {
                 editorContext.selection.isNotAnyKindOfSticker() &&
-                    (editorContext.selection.fillType == FillType.Image || editorContext.selection.fillType == FillType.Video) &&
+                    (
+                        editorContext.selection.type == DesignBlockType.Text ||
+                            editorContext.selection.fillType == FillType.Image ||
+                            editorContext.selection.fillType == FillType.Video
+                    ) &&
                     editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "appearance/filter")
             }
         }
@@ -377,7 +388,11 @@ fun InspectorBar.Button.rememberEffect(builder: InspectorBar.ButtonBuilder.() ->
         visible = {
             remember(this) {
                 editorContext.selection.isNotAnyKindOfSticker() &&
-                    (editorContext.selection.fillType == FillType.Image || editorContext.selection.fillType == FillType.Video) &&
+                    (
+                        editorContext.selection.type == DesignBlockType.Text ||
+                            editorContext.selection.fillType == FillType.Image ||
+                            editorContext.selection.fillType == FillType.Video
+                    ) &&
                     editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "appearance/effect")
             }
         }
@@ -412,7 +427,11 @@ fun InspectorBar.Button.rememberBlur(builder: InspectorBar.ButtonBuilder.() -> U
         visible = {
             remember(this) {
                 editorContext.selection.isNotAnyKindOfSticker() &&
-                    (editorContext.selection.fillType == FillType.Image || editorContext.selection.fillType == FillType.Video) &&
+                    (
+                        editorContext.selection.type == DesignBlockType.Text ||
+                            editorContext.selection.fillType == FillType.Image ||
+                            editorContext.selection.fillType == FillType.Video
+                    ) &&
                     editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "appearance/blur")
             }
         }
@@ -542,7 +561,7 @@ private fun Engine.canSeparateAudio(designBlock: DesignBlock): Boolean = runCatc
         return@runCatching false
     }
     val fill = block.getFill(designBlock) ?: return@runCatching false
-    // Above 3x the video plays no audio, so it has no audio to separate.
+    // Above 10x the video plays no audio, so it has no audio to separate.
     if (block.isForceMuted(fill)) return@runCatching false
     if (!block.isAVResourceLoaded(fill)) return@runCatching true
     block.getAudioTrackCountFromVideo(fill) > 0
@@ -559,7 +578,7 @@ val InspectorBar.Button.Id.separateAudio by unsafeLazy {
  * A composable helper function that creates and remembers an [Button] that moves the audio of currently selected video
  * clip into new audio clips, one per audio track, and mutes the video clip via [EditorEvent.Selection.SeparateAudio].
  * The button is visible when the selected design block is a [DesignBlockType.Graphic] with a [FillType.Video] fill that
- * is not an animated sticker, its "fill/change" scope is allowed, and its video has audio, muted or not, and plays at 3x
+ * is not an animated sticker, its "fill/change" scope is allowed, and its video has audio, muted or not, and plays at 10x
  * or slower. A video that has not loaded yet counts as a video with audio, because its audio tracks are known only after
  * it loads.
  * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
@@ -769,6 +788,7 @@ fun InspectorBar.Button.rememberSplit(builder: InspectorBar.ButtonBuilder.() -> 
 /**
  * An extension function for converting any [Engine] color into an Engine RGBA color.
  * While the CMYK profile loads, or when it cannot load, a CMYK color converts by the formula that the canvas draws with.
+ * While the Gray profile loads, a Gray color converts to its tinted gray.
  * IMPORTANT! When modifying this function also modify similar function in EngineExt.kt of editor-core-ui.
  */
 private fun ly.img.engine.Color.toRGBColor(engine: Engine): RGBAColor = this as? RGBAColor ?: try {
@@ -780,21 +800,26 @@ private fun ly.img.engine.Color.toRGBColor(engine: Engine): RGBAColor = this as?
 
 /**
  * Converts a CMYK color, or a spot color with only a CMYK approximation, to sRGB by the formula that the canvas draws
- * with while the CMYK profile loads or after it failed to load.
+ * with while the CMYK profile loads or after it failed to load. A Gray color draws its tinted gray as sRGB while the
+ * Gray profile loads.
  * IMPORTANT! When modifying this function also modify similar function in EngineExt.kt of editor-core-ui.
  */
 private fun ly.img.engine.Color.toUnmanagedRGBColor(engine: Engine): RGBAColor {
+    if (this is GrayColor) {
+        val gray = 1F - (1F - gray.coerceIn(0F, 1F)) * tint.coerceIn(0F, 1F)
+        return ly.img.engine.Color.fromRGBA(r = gray, g = gray, b = gray)
+    }
     val (cmyk, tint) = when (this) {
         is CMYKColor -> this to tint
         is SpotColor -> engine.editor.getSpotColorCMYK(name) to tint
-        else -> error("Only a CMYK or a spot color needs the CMYK profile, got $this")
+        else -> error("Only a CMYK, a spot or a Gray color needs a color profile, got $this")
     }
     val ink = { component: Float -> component.coerceIn(0F, 1F) * tint.coerceIn(0F, 1F) }
     val key = 1F - ink(cmyk.k)
     return ly.img.engine.Color.fromRGBA(r = (1F - ink(cmyk.c)) * key, g = (1F - ink(cmyk.m)) * key, b = (1F - ink(cmyk.y)) * key)
 }
 
-// The codes of a conversion that fails only because the CMYK profile is loading or failed to load.
+// The codes of a conversion that fails only because the CMYK or Gray profile is loading or failed to load.
 private val CMYK_PROFILE_ERRORS = setOf(EngineErrorCode.COLOR_PROFILE_NOT_LOADED, EngineErrorCode.COLOR_PROFILE_MISSING)
 
 internal fun ly.img.engine.Color.toComposeColor(engine: Engine): Color {
@@ -896,7 +921,7 @@ private fun Engine.getGradientFill(fill: DesignBlock): GradientFill? = when (Fil
 private fun BlockApi.canPaintStrokeWithFill(designBlock: DesignBlock): Boolean {
     if (!supportsStroke(designBlock) || isLineOrigin(designBlock)) return false
     val type = DesignBlockType.getOrNull(getType(designBlock))
-    return type == DesignBlockType.Graphic || type == DesignBlockType.Page
+    return type == DesignBlockType.Graphic || type == DesignBlockType.Page || type == DesignBlockType.Text
 }
 
 /**
@@ -919,16 +944,21 @@ internal fun Engine.getStrokeColor(designBlock: DesignBlock): Color? {
 
 /**
  * An extension function that returns the single color of the stroke of the design block: the color of the first stop
- * when a gradient paints the stroke, otherwise its stroke color. The icon draws a linear or radial gradient stroke
- * whole, and this color for every other stroke.
+ * when a gradient paints the stroke, otherwise its stroke color, which is the color of the first letter for a text. The
+ * icon draws a linear or radial gradient stroke whole, and this color for every other stroke.
  *
  * @param designBlock the design block that is queried.
+ * @param isTextLike whether the design block is a text or a caption, whose letters can hold their own stroke color.
  */
-private fun Engine.getStrokeIconColor(designBlock: DesignBlock): Color? {
+private fun Engine.getStrokeIconColor(
+    designBlock: DesignBlock,
+    isTextLike: Boolean,
+): Color? {
     val firstStop = block.getStrokeFillOrNull(designBlock)
         ?.takeIf { FillType.getOrNull(block.getType(it)) in GRADIENT_FILL_TYPES }
         ?.let { block.getGradientColorStops(it, "fill/gradient/colors").firstOrNull() }
-    return firstStop?.color?.toComposeColor(this) ?: getStrokeColor(designBlock)
+    val textColor = if (isTextLike) block.getTextStrokeColors(designBlock).firstOrNull() else null
+    return (firstStop?.color ?: textColor)?.toComposeColor(this) ?: getStrokeColor(designBlock)
 }
 
 private val GRADIENT_FILL_TYPES = setOf(FillType.LinearGradient, FillType.RadialGradient, FillType.ConicalGradient)
@@ -958,9 +988,16 @@ private fun Engine.getFillStrokeButtonIcon(designBlock: DesignBlock): EditorIcon
         !hideFillForLine &&
         block.isAllowedByScope(designBlock, "fill/change")
     val fillEnabled = showFill && block.isFillEnabled(designBlock)
-    val strokeEnabled = showStroke && block.isStrokeEnabled(designBlock)
     val type = DesignBlockType.getOrNull(block.getType(designBlock))
     val isTextLike = type == DesignBlockType.Text || type == DesignBlockType.Caption
+    // A text draws its stroke only when every letter does, as the stroke sheet shows it. A letter can draw one while the
+    // block's stroke is off.
+    val strokeEnabled = showStroke &&
+        if (isTextLike) {
+            block.getTextStrokeEnabled(designBlock).ifEmpty { listOf(block.isStrokeEnabled(designBlock)) }.all { it }
+        } else {
+            block.isStrokeEnabled(designBlock)
+        }
     return EditorIcon.FillStroke(
         showFill = showFill,
         showStroke = showStroke,
@@ -976,7 +1013,7 @@ private fun Engine.getFillStrokeButtonIcon(designBlock: DesignBlock): EditorIcon
                     ?: getFill(designBlock)
             else -> getFill(designBlock)
         },
-        stroke = if (strokeEnabled) getStrokeIconColor(designBlock) else null,
+        stroke = if (strokeEnabled) getStrokeIconColor(designBlock, isTextLike) else null,
         strokeFill = if (strokeEnabled) block.getStrokeFillOrNull(designBlock)?.let { getGradientFill(it) } else null,
     )
 }
@@ -1484,22 +1521,38 @@ val InspectorBar.Button.Id.textPresets by unsafeLazy {
     EditorComponentId("ly.img.component.inspectorBar.button.textPresets")
 }
 
-private val textPresetsCategory by lazy {
-    LibraryCategory(
-        tabTitleRes = R.string.ly_img_editor_inspector_bar_button_text_styles,
-        tabSelectedIcon = IconPack.TextPresets,
-        tabUnselectedIcon = IconPack.TextPresets,
-        content = LibraryContent.Sections(
-            titleRes = R.string.ly_img_editor_inspector_bar_button_text_styles,
-            // Text Combinations are excluded — they are a group (a different block type).
-            sections = listOf(
-                LibraryContent.plainTextFlatSection,
-                LibraryContent.textStylesSection,
-                LibraryContent.curvedTextSection,
-            ),
-        ),
-    )
-}
+/**
+ * The sections of the text style presets sheet. Text Combinations are excluded, as they are a group (a different block
+ * type). The engine refuses a text path on a text chain frame, so a chain frame gets no Text Designs and no curved text.
+ */
+internal fun textPresetsSections(inTextChain: Boolean): List<LibraryContent.Section> = listOfNotNull(
+    LibraryContent.plainTextFlatSection,
+    LibraryContent.textStylesSection,
+    LibraryContent.textDesignsSection.takeUnless { inTextChain },
+    LibraryContent.curvedTextSection.takeUnless { inTextChain },
+)
+
+/**
+ * Whether the text style presets sheet has a registered source to show. A text chain frame shows no Text Designs and no
+ * curved text, so those sources alone do not count for it.
+ */
+internal fun hasTextPresetSources(
+    registered: Collection<String>,
+    inTextChain: Boolean,
+): Boolean = AssetSourceType.TextPlain.sourceId in registered ||
+    AssetSourceType.TextStyles.sourceId in registered ||
+    (!inTextChain && AssetSourceType.TextDesigns.sourceId in registered) ||
+    (!inTextChain && AssetSourceType.TextCurves.sourceId in registered)
+
+private fun textPresetsCategory(inTextChain: Boolean) = LibraryCategory(
+    tabTitleRes = R.string.ly_img_editor_inspector_bar_button_text_styles,
+    tabSelectedIcon = IconPack.TextPresets,
+    tabUnselectedIcon = IconPack.TextPresets,
+    content = LibraryContent.Sections(
+        titleRes = R.string.ly_img_editor_inspector_bar_button_text_styles,
+        sections = textPresetsSections(inTextChain),
+    ),
+)
 
 /**
  * A composable helper function that creates and remembers an [Button] that opens the text style
@@ -1519,17 +1572,84 @@ fun InspectorBar.Button.rememberTextPresets(builder: InspectorBar.ButtonBuilder.
             remember(this) {
                 editorContext.selection.type == DesignBlockType.Text &&
                     editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "text/character") &&
-                    editorContext.engine.asset.findAllSources().let { registered ->
-                        AssetSourceType.TextPlain.sourceId in registered ||
-                            AssetSourceType.TextStyles.sourceId in registered ||
-                            AssetSourceType.TextCurves.sourceId in registered
-                    }
+                    hasTextPresetSources(
+                        registered = editorContext.engine.asset.findAllSources(),
+                        inTextChain = editorContext.engine.block.getLinkedTextBlocks(editorContext.selection.designBlock).size > 1,
+                    )
             }
         }
         vectorIcon = { IconPack.TextPresets }
         textString = { stringResource(R.string.ly_img_editor_inspector_bar_button_text_styles) }
         onClick = {
-            editorContext.eventHandler.send(EditorEvent.Sheet.Open(SheetType.LibraryReplace(libraryCategory = textPresetsCategory)))
+            val inTextChain = editorContext.engine.block.getLinkedTextBlocks(editorContext.selection.designBlock).size > 1
+            val category = textPresetsCategory(inTextChain)
+            editorContext.eventHandler.send(EditorEvent.Sheet.Open(SheetType.LibraryReplace(libraryCategory = category)))
+        }
+        builder()
+    }
+
+private const val TEXT_DESIGN_PRESET = "text/designPreset"
+private const val TEXT_DESIGN_SEED = "text/designSeed"
+private const val TEXT_DESIGN_FIXED_ROWS = "cesdk/textDesign/fixedRows"
+
+@OptIn(UnstableEngineApi::class)
+private fun BlockApi.canGenerateTextVariation(designBlock: DesignBlock): Boolean = isValid(designBlock) &&
+    isAllowedByScope(designBlock, "text/character") &&
+    isAllowedByScope(designBlock, "text/edit") &&
+    isAllowedByScope(designBlock, "layer/resize") &&
+    !isTransformLocked(designBlock) &&
+    findLockingVariableBinding(designBlock, BlockEdit.RESIZE_HEIGHT) == null &&
+    !hasMetadata(designBlock, TEXT_DESIGN_FIXED_ROWS) &&
+    !referencesAnyVariables(designBlock) &&
+    getVariableBinding(designBlock, "text/fontSize") == null &&
+    getVariableBinding(designBlock, "text/typeface") == null &&
+    getVariableBinding(designBlock, TEXT_DESIGN_SEED) == null &&
+    runCatching { getString(designBlock, TEXT_DESIGN_PRESET).isNotEmpty() }.getOrDefault(false)
+
+/**
+ * The id of the inspector bar button returned by [InspectorBar.Button.rememberNewTextVariation].
+ */
+val InspectorBar.Button.Id.newTextVariation by unsafeLazy {
+    EditorComponentId("ly.img.component.inspectorBar.button.newTextVariation")
+}
+
+/**
+ * Creates a button that advances the variation of the selected text design.
+ *
+ * The button is visible when the selected text design allows changes to its text and size.
+ * The [builder] runs once and can override the default button properties.
+ */
+@Composable
+fun InspectorBar.Button.rememberNewTextVariation(builder: InspectorBar.ButtonBuilder.() -> Unit = {}): Button<InspectorBar.ItemScope> =
+    InspectorBar.Button.remember {
+        id = { InspectorBar.Button.Id.newTextVariation }
+        visible = {
+            val selection = editorContext.selection
+            val designBlock = selection.designBlock
+            val engine = editorContext.engine
+            if (selection.type == DesignBlockType.Text) {
+                val initial = remember(engine, designBlock) { engine.block.canGenerateTextVariation(designBlock) }
+                val canGenerate by remember(engine, designBlock) {
+                    engine.event.subscribe(listOf(designBlock))
+                        .onStart { emit(emptyList()) }
+                        .map { engine.block.canGenerateTextVariation(designBlock) }
+                        .distinctUntilChanged()
+                }.collectAsState(initial = initial)
+                canGenerate
+            } else {
+                false
+            }
+        }
+        vectorIcon = { IconPack.Repeat }
+        textString = { stringResource(R.string.ly_img_editor_inspector_bar_button_new_text_variation) }
+        onClick = {
+            val designBlock = editorContext.selection.designBlock
+            val engine = editorContext.engine
+            if (engine.block.findAllSelected().singleOrNull() == designBlock && engine.block.canGenerateTextVariation(designBlock)) {
+                val seed = engine.block.getInt(designBlock, TEXT_DESIGN_SEED)
+                engine.block.setInt(designBlock, TEXT_DESIGN_SEED, if (seed == Int.MAX_VALUE) 1 else seed + 1)
+                engine.editor.addUndoStep()
+            }
         }
         builder()
     }
@@ -1557,7 +1677,8 @@ fun InspectorBar.Button.rememberTextOnPath(builder: InspectorBar.ButtonBuilder.(
         visible = {
             remember(this) {
                 editorContext.selection.type == DesignBlockType.Text &&
-                    editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "text/character")
+                    editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "text/character") &&
+                    editorContext.engine.block.getLinkedTextBlocks(editorContext.selection.designBlock).size <= 1
             }
         }
         vectorIcon = { IconPack.TextOnPath }
@@ -1695,7 +1816,6 @@ open class TextBackgroundButtonBuilder : AbstractButtonBuilder<TextBackgroundIte
 /**
  * A composable helper function that creates and remembers an [Button] that opens text background options sheet via
  * [EditorEvent.Sheet.Open].
- * The button is disabled for a text on a path, because the engine draws no background for it.
  * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
  * Check [ly.img.editor.core.configuration.EditorConfiguration.Companion.remember] for more details on this pattern.
  *
@@ -1718,23 +1838,111 @@ fun InspectorBar.Button.rememberTextBackground(
         EditorIcon(icon = editorIcon)
     }
     textString = { stringResource(R.string.ly_img_editor_inspector_bar_button_text_background) }
-    enabled = {
-        val engine = editorContext.engine
-        val designBlock = editorContext.selection.designBlock
-
-        fun isTextOnPath() = runCatching { engine.block.getTextOnPath(designBlock) }.getOrNull() != null
-        val initial = remember(designBlock) { isTextOnPath() }
-        // The engine draws no block background for text on a path, so the sheet would edit nothing.
-        val textOnPath by remember(designBlock) {
-            engine.event.subscribe(listOf(designBlock))
-                .map { isTextOnPath() }
-                .distinctUntilChanged()
-                .onStart { emit(initial) }
-        }.collectAsState(initial = initial)
-        !textOnPath
-    }
     onClick = {
         editorContext.eventHandler.send(EditorEvent.Sheet.Open(SheetType.TextBackground()))
+    }
+    builder()
+}
+
+/**
+ * The id of the inspector bar button returned by [InspectorBar.Button.rememberTextHighlight].
+ */
+val InspectorBar.Button.Id.textHighlight by unsafeLazy {
+    EditorComponentId("ly.img.component.inspectorBar.button.textHighlight")
+}
+
+/**
+ * Scope of the [rememberTextHighlight] button in the inspector bar.
+ *
+ * @param parentScope the scope of the parent component.
+ * @param icon the icon state of the text highlight button.
+ */
+@Stable
+open class TextHighlightItemScope(
+    parentScope: EditorScope,
+    private val icon: EditorIcon,
+) : InspectorBar.ItemScope(parentScope) {
+    /**
+     * The icon state of the text highlight button. Used in the [InspectorBar.Button.rememberTextHighlight]
+     * button implementation.
+     */
+    val EditorContext.icon: EditorIcon
+        get() = this@TextHighlightItemScope.icon
+}
+
+/**
+ * An extension function that constructs the icon of the text highlight button: a swatch of the highlight colors of
+ * the text of [designBlock], or no color unless every character has its highlight on.
+ *
+ * @param designBlock the text or caption block to construct the icon from.
+ */
+private fun Engine.getTextHighlightButtonIcon(designBlock: DesignBlock): EditorIcon.FillStroke {
+    val colors = runCatching {
+        if (block.getTextBackgroundColorEnabled(designBlock) == listOf(true)) {
+            block.getTextBackgroundColors(designBlock).map { it.toComposeColor(this) }
+        } else {
+            emptyList()
+        }
+    }.getOrDefault(emptyList())
+    return EditorIcon.FillStroke(
+        showFill = true,
+        showStroke = false,
+        fill = colors.takeIf { it.isNotEmpty() }?.let { SolidFill(it) },
+        stroke = null,
+    )
+}
+
+@Stable
+private class TextHighlightButtonBuilder : AbstractButtonBuilder<TextHighlightItemScope>() {
+    override var scope: ScopedProperty<EditorScope, TextHighlightItemScope> = {
+        (this as InspectorBar.Scope).run {
+            val parentScope = rememberLastValue(this) {
+                if (editorContext.safeSelection == null) lastValue else this@run
+            }
+            val initial = remember(parentScope) {
+                editorContext.engine.getTextHighlightButtonIcon(editorContext.selection.designBlock)
+            }
+            val editorIcon by remember(parentScope) {
+                val selection = parentScope.editorContext.selection
+                editorContext.engine.event.subscribe(listOf(selection.designBlock))
+                    .filter { selection.designBlock == editorContext.engine.block.findAllSelected().firstOrNull() }
+                    .map { editorContext.engine.getTextHighlightButtonIcon(selection.designBlock) }
+                    .onStart { emit(initial) }
+            }.collectAsState(initial = initial)
+            remember(parentScope, editorIcon) {
+                TextHighlightItemScope(parentScope = parentScope, icon = editorIcon)
+            }
+        }
+    }
+}
+
+/**
+ * A composable helper function that creates and remembers an [Button] that opens text highlight sheet via
+ * [EditorEvent.Sheet.Open]. Outside text editing, the sheet highlights the whole text of the selected block.
+ * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
+ * Check [ly.img.editor.core.configuration.EditorConfiguration.Companion.remember] for more details on this pattern.
+ *
+ * @param builder the builder lambda to override the default builder.
+ * @return a button that will be displayed in the inspector bar.
+ */
+@Composable
+fun InspectorBar.Button.rememberTextHighlight(
+    builder: AbstractButtonBuilder<TextHighlightItemScope>.() -> Unit = {},
+): Button<TextHighlightItemScope> = Button.remember(::TextHighlightButtonBuilder) {
+    id = { InspectorBar.Button.Id.textHighlight }
+    visible = {
+        remember(this) {
+            editorContext.selection.type.isTextLike &&
+                editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "fill/change")
+        }
+    }
+    icon = {
+        val editorIcon = editorContext.icon
+        EditorIcon(icon = editorIcon)
+    }
+    textString = { stringResource(R.string.ly_img_editor_inspector_bar_button_text_highlight) }
+    onClick = {
+        editorContext.eventHandler.send(EditorEvent.Sheet.Open(SheetType.TextHighlight()))
     }
     builder()
 }

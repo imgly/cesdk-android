@@ -30,9 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -47,7 +53,32 @@ import ly.img.editor.core.ui.iconpack.LockClose
 import ly.img.editor.core.ui.iconpack.LockOpen
 import ly.img.engine.DesignUnit
 import ly.img.engine.FontUnit
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+// An empty field is valid only for a side whose pages differ, and keeps the size of each page.
+private fun TextFieldValue.isValidSide(pageSize: Float?): Boolean = text.toFloatOrNull() != null || (text.isEmpty() && pageSize == null)
+
+// Material 3 1.1 keeps the label inside an empty field and shows the placeholder only with the focus. So an empty
+// field of a Mixed side shows Mixed as its text, in the placeholder color, and its value stays empty.
+private fun mixedWhenEmpty(
+    mixed: String,
+    color: Color,
+) = VisualTransformation { text ->
+    if (text.isEmpty()) {
+        TransformedText(AnnotatedString(mixed, SpanStyle(color = color)), EmptyOffsetMapping)
+    } else {
+        TransformedText(text, OffsetMapping.Identity)
+    }
+}
+
+// The empty value has the one offset 0.
+private object EmptyOffsetMapping : OffsetMapping {
+    override fun originalToTransformed(offset: Int) = 0
+
+    override fun transformedToOriginal(offset: Int) = 0
+}
 
 private fun Float.cleanString(): String = if (this % 1f == 0f) this.toInt().toString() else this.toString()
 
@@ -58,12 +89,16 @@ fun ResizeDialog(
     onEvent: (EditorEvent) -> Unit,
     onClose: () -> Unit,
 ) {
+    // A spread shows the size of its pages, and an empty field for a side whose pages differ.
     var width by remember {
-        mutableStateOf(TextFieldValue(uiState.width.toStringWithoutTailingZeros(uiState.unit.native)))
+        mutableStateOf(TextFieldValue(uiState.pageWidth?.toStringWithoutTailingZeros(uiState.unit.native) ?: ""))
     }
     var height by remember {
-        mutableStateOf(TextFieldValue(uiState.height.toStringWithoutTailingZeros(uiState.unit.native)))
+        mutableStateOf(TextFieldValue(uiState.pageHeight?.toStringWithoutTailingZeros(uiState.unit.native) ?: ""))
     }
+    val mixed = stringResource(R.string.ly_img_editor_sheet_crop_label_mixed)
+    val mixedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val mixedWhenEmpty = remember(mixed, mixedColor) { mixedWhenEmpty(mixed, mixedColor) }
     var unit by remember { mutableStateOf(uiState.unit) }
     var unitValue by remember {
         mutableStateOf(
@@ -74,7 +109,7 @@ fun ResizeDialog(
         )
     }
     var isAspectRatioLocked by remember { mutableStateOf(false) }
-    var keepAspect by remember { mutableStateOf(uiState.width / uiState.height) }
+    var keepAspect by remember { mutableStateOf(1F) }
     var isUnitDropdownOpen by remember { mutableStateOf(false) }
     var isUnitValueDropdownOpen by remember { mutableStateOf(false) }
     var fontUnit by remember { mutableStateOf(uiState.fontUnit) }
@@ -82,10 +117,17 @@ fun ResizeDialog(
 
     fun onApply() {
         val newUnitValue = unitValue
+        val (newWidth, newHeight) = coerceInPageSizeLimits(
+            width = width.toPageSize() ?: uiState.pageWidth,
+            height = height.toPageSize() ?: uiState.pageHeight,
+            unit = unit.native,
+            unitValue = newUnitValue,
+            aspect = keepAspect.takeIf { isAspectRatioLocked },
+        )
         onEvent(
             BlockEvent.OnChangePageSize(
-                width = width.text.toFloatOrNull() ?: uiState.width,
-                height = height.text.toFloatOrNull() ?: uiState.height,
+                width = newWidth,
+                height = newHeight,
                 unit = unit.native,
                 unitValue = newUnitValue,
                 applyOnAllPages = applyOnAllPages,
@@ -169,7 +211,8 @@ fun ResizeDialog(
                         height = height.copy((newWidth / keepAspect).toStringWithoutTailingZeros(unit.native))
                     }
                 },
-                isError = width.text.isEmpty() || width.text.toFloatOrNull() == null,
+                isError = !width.isValidSide(uiState.pageWidth),
+                visualTransformation = if (uiState.pageWidth == null) mixedWhenEmpty else VisualTransformation.None,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 label = {
@@ -191,7 +234,8 @@ fun ResizeDialog(
                         width = width.copy((newHeight * keepAspect).toStringWithoutTailingZeros(unit.native))
                     }
                 },
-                isError = height.text.isEmpty() || height.text.toFloatOrNull() == null,
+                isError = !height.isValidSide(uiState.pageHeight),
+                visualTransformation = if (uiState.pageHeight == null) mixedWhenEmpty else VisualTransformation.None,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 label = {
@@ -370,13 +414,11 @@ fun ResizeDialog(
                 Text(stringResource(R.string.ly_img_editor_dialog_resize_button_dismiss))
             }
 
-            fun hasChanges(): Boolean = (
-                (width.text.isNotEmpty() && width.text.toFloatOrNull() != null) &&
-                    (height.text.isNotEmpty() && height.text.toFloatOrNull() != null)
-            ) &&
+            fun hasChanges(): Boolean = width.isValidSide(uiState.pageWidth) &&
+                height.isValidSide(uiState.pageHeight) &&
                 (
-                    width.text.toFloatOrNull() != uiState.width ||
-                        height.text.toFloatOrNull() != uiState.height ||
+                    width.text.toFloatOrNull() != uiState.pageWidth ||
+                        height.text.toFloatOrNull() != uiState.pageHeight ||
                         unit != uiState.unit ||
                         when (uiState.unit.native) {
                             DesignUnit.INCH, DesignUnit.MILLIMETER -> unitValue != uiState.dpi.toFloat()
@@ -409,8 +451,8 @@ fun DefaultPreview() {
         ) {
             ResizeDialog(
                 uiState = ResizeUiState(
-                    width = 800f,
-                    height = 600f,
+                    pageWidth = 800f,
+                    pageHeight = 600f,
                     dpi = 1,
                     pixelScaleFactor = 1f,
                     unit = DesignUnitEntry(
@@ -447,6 +489,36 @@ private fun convertUnit(
 }
 
 private const val MILLIMETER_PER_INCH = 25.4
+
+// Number.MAX_SAFE_INTEGER, the web editor's limit. A Float rounds it to 2^53.
+private const val MAX_PAGE_SIZE = 9007199254740991F
+
+// Kotlin parses "NaN", and the engine refuses a value that is not finite.
+private fun TextFieldValue.toPageSize(): Float? = text.toFloatOrNull()?.takeUnless { it.isNaN() }
+
+// The web editor's limits. The engine refuses a side of zero, and a side below one pixel breaks the export, so a side
+// is at least 1 px, or one pixel at the dpi ([unitValue]) for inches and millimetres. A locked [aspect] moves the
+// limits of each side by the ratio, so the ratio stays. coerceIn throws when the limits cross, so it is not used. A
+// null side is Mixed and stays null.
+private fun coerceInPageSizeLimits(
+    width: Float?,
+    height: Float?,
+    unit: DesignUnit,
+    unitValue: Float,
+    aspect: Float?,
+): Pair<Float?, Float?> {
+    val minimum = when (unit) {
+        DesignUnit.INCH -> 1F / unitValue
+        DesignUnit.MILLIMETER -> (MILLIMETER_PER_INCH / unitValue).toFloat()
+        else -> 1F
+    }
+    if (aspect == null || !aspect.isFinite() || aspect <= 0F) {
+        return width?.coerceAtLeast(minimum)?.coerceAtMost(MAX_PAGE_SIZE) to
+            height?.coerceAtLeast(minimum)?.coerceAtMost(MAX_PAGE_SIZE)
+    }
+    return width?.coerceAtLeast(minimum * max(aspect, 1F))?.coerceAtMost(MAX_PAGE_SIZE * min(aspect, 1F)) to
+        height?.coerceAtLeast(minimum / min(aspect, 1F))?.coerceAtMost(MAX_PAGE_SIZE / max(aspect, 1F))
+}
 
 private fun convertUnit(
     from: DesignUnit,

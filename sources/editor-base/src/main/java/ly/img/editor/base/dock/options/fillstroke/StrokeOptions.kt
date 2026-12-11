@@ -50,11 +50,15 @@ fun StrokeOptions(
         } else {
             ColorOptions(
                 enabled = uiState.isStrokeEnabled,
-                selectedColors = listOf(uiState.strokeColor),
+                selectedColors = if (StrokeProperty.Color in uiState.mixedProperties) emptyList() else listOf(uiState.strokeColor),
                 onNoColorSelected = { onEvent(BlockEvent.OnDisableStroke) },
                 onColorSelected = {
                     onEvent(BlockEvent.OnChangeStrokeColor(it))
-                    if (it != uiState.strokeColor || !uiState.isStrokeEnabled) {
+                    if (it != uiState.strokeColor ||
+                        !uiState.isStrokeEnabled ||
+                        StrokeProperty.Color in uiState.mixedProperties ||
+                        StrokeProperty.Enabled in uiState.mixedProperties
+                    ) {
                         onEvent(BlockEvent.OnChangeFinish)
                     }
                 },
@@ -82,6 +86,7 @@ fun StrokeOptions(
             PropertyPicker(
                 title = stringResource(R.string.ly_img_editor_sheet_fill_stroke_label_style),
                 propertyValue = uiState.strokeStyle,
+                isMixed = StrokeProperty.Style in uiState.mixedProperties,
                 properties = strokeStyleProperties,
                 onPropertyPicked = { onEvent(BlockEvent.OnChangeStrokeStyle(it)) },
             )
@@ -90,6 +95,7 @@ fun StrokeOptions(
                 PropertyPicker(
                     title = stringResource(R.string.ly_img_editor_sheet_fill_stroke_label_position),
                     propertyValue = uiState.strokePosition,
+                    isMixed = StrokeProperty.Position in uiState.mixedProperties,
                     enabled = uiState.isStrokePositionEnabled,
                     properties = strokePositionProperties,
                     onPropertyPicked = { onEvent(BlockEvent.OnChangeStrokePosition(it)) },
@@ -98,6 +104,7 @@ fun StrokeOptions(
                 PropertyPicker(
                     title = stringResource(R.string.ly_img_editor_sheet_fill_stroke_label_join),
                     propertyValue = uiState.strokeJoin,
+                    isMixed = StrokeProperty.Join in uiState.mixedProperties,
                     properties = strokeJoinProperties,
                     enabled = uiState.isStrokeJointEnabled,
                     onPropertyPicked = { onEvent(BlockEvent.OnChangeStrokeCornerGeometry(it)) },

@@ -261,7 +261,8 @@ class SystemGalleryAssetSource(
         width?.takeIf { it > 0 }?.let { meta["width"] = it.toString() }
         height?.takeIf { it > 0 }?.let { meta["height"] = it.toString() }
         duration?.takeIf { it > 0 }?.let { meta["duration"] = it.toString() }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isMediaStoreContentUri(uri)) {
+        // The media store cannot decode an SVG, so its card loads the file itself.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isMediaStoreContentUri(uri) && resolvedMimeType != "image/svg+xml") {
             meta["thumbUri"] = SystemGalleryThumbnailUris.create(uri)
         }
         return Asset(

@@ -17,6 +17,7 @@ import ly.img.camera.core.Capture
 import ly.img.camera.core.R
 import ly.img.camera.util.SingleEvent
 import ly.img.engine.DesignBlock
+import ly.img.engine.FillType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +38,39 @@ class ReactionTest {
     internal val camera = CameraScreenRule()
 
     private val baseVideo = Uri.fromFile(File(checkNotNull(System.getenv(StandInCaptureSource.TEST_VIDEO))))
+
+    /**
+     * The JVM has no camera picture, so the live half is the block of the camera's pixel stream fill. That block shows
+     * with the first camera frame, which never comes here.
+     */
+    // @requirement(reactions/reaction-session/split-preview-shows-both-feeds)
+    // @mutation(LayoutState.kt::Vertical: both feeds get the top half) verified:2026-12-10
+    @Test
+    fun theSessionShowsTheBaseVideoInOneHalfAndTheCameraInTheOther() {
+        startReaction()
+        val engine = camera.viewModel.engine
+        val base = engine.block.findByName(CameraViewModel.RECT2_NAME).single()
+        val live = engine.block.findByName(LIVE_FEED_NAME).single()
+        val page = requireNotNull(engine.block.getParent(base))
+        val frameOf = { block: DesignBlock ->
+            RectF(
+                engine.block.getPositionX(block),
+                engine.block.getPositionY(block),
+                engine.block.getPositionX(block) + engine.block.getWidth(block),
+                engine.block.getPositionY(block) + engine.block.getHeight(block),
+            )
+        }
+
+        assertEquals("The base video", baseVideo.toString(), engine.block.getString(baseFill(), "fill/video/fileURI"))
+        assertEquals("The live half", FillType.PixelStream.key, engine.block.getType(requireNotNull(engine.block.getFill(live))))
+        assertTrue("The base video is hidden.", engine.block.isVisible(base))
+        val pageArea = engine.block.getWidth(page) * engine.block.getHeight(page)
+        listOf(base, live).forEach { half ->
+            val frame = frameOf(half)
+            assertEquals("The area of ${engine.block.getName(half)}", pageArea / 2, frame.width() * frame.height(), pageArea * 0.01F)
+        }
+        assertFalse("The two halves overlap.", RectF(frameOf(base)).intersect(frameOf(live)))
+    }
 
     // @requirement(reactions/reaction-session/base-video-plays-only-while-recording)
     @Test
@@ -272,5 +306,6 @@ class ReactionTest {
         val top = RectF(0f, 0f, 1080f, 960f)
         val bottom = RectF(0f, 960f, 1080f, 1920f)
         val right = RectF(540f, 0f, 1080f, 1920f)
+        const val LIVE_FEED_NAME = "Rect"
     }
 }

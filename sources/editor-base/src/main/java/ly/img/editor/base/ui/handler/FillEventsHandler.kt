@@ -1,7 +1,6 @@
 package ly.img.editor.base.ui.handler
 
 import androidx.compose.ui.graphics.Color
-import ly.img.editor.base.engine.effectiveTextRange
 import ly.img.editor.base.engine.gradientColorStopsFrom
 import ly.img.editor.base.engine.isCaption
 import ly.img.editor.base.engine.setConicalGradientFill
@@ -11,6 +10,7 @@ import ly.img.editor.base.engine.setFillType
 import ly.img.editor.base.engine.setGradientColorAt
 import ly.img.editor.base.engine.setLinearGradientRotation
 import ly.img.editor.base.engine.setRadialGradientFill
+import ly.img.editor.base.engine.textStyleTarget
 import ly.img.editor.base.engine.toEngineColor
 import ly.img.editor.base.ui.BlockEvent.OnChangeConicalGradientParams
 import ly.img.editor.base.ui.BlockEvent.OnChangeFillColor
@@ -45,14 +45,25 @@ fun EventsHandler.blockFillEvents(
         }
     }
 
+    fun isTextLike() = engine.block.isCaption(block) || DesignBlockType.getOrNull(engine.block.getType(block)) == DesignBlockType.Text
+
     fun onChangeFillStyle(type: FillType) {
         enableFillIfDisabled()
+        val isTextLike = isTextLike()
 
         val currentFillType = engine.block.getFillType(block)
         if (currentFillType == type) return
 
         val colorStops = when (currentFillType) {
-            FillType.Color -> gradientColorStopsFrom(engine.block.getFillSolidColor(block))
+            // Text keeps its colour in the runs, not in the solid fill.
+            FillType.Color -> gradientColorStopsFrom(
+                if (isTextLike) {
+                    // An empty text has no colours, so it starts from transparent black as on the web.
+                    engine.block.getTextColors(block).firstOrNull()?.toRGBColor(engine) ?: Color.Transparent.toEngineColor()
+                } else {
+                    engine.block.getFillSolidColor(block)
+                },
+            )
 
             FillType.LinearGradient,
             FillType.RadialGradient,
@@ -74,11 +85,13 @@ fun EventsHandler.blockFillEvents(
 
         when (type) {
             FillType.Color -> {
+                val color = colorStops.firstOrNull()?.color?.toRGBColor(engine) ?: Color.Black.toEngineColor()
                 engine.block.setFillType(block, FillType.Color)
-                engine.block.setFillSolidColor(
-                    block,
-                    colorStops.firstOrNull()?.color?.toRGBColor(engine) ?: Color.Black.toEngineColor(),
-                )
+                if (isTextLike) {
+                    engine.block.setTextColor(block, color)
+                } else {
+                    engine.block.setFillSolidColor(block, color)
+                }
             }
             FillType.LinearGradient,
             FillType.RadialGradient,
@@ -94,9 +107,9 @@ fun EventsHandler.blockFillEvents(
     register<OnChangeFillColor> {
         enableFillIfDisabled()
         engine.block.setFillType(block, FillType.Color)
-        if (engine.block.isCaption(block) || DesignBlockType.getOrNull(engine.block.getType(block)) == DesignBlockType.Text) {
-            val range = engine.block.effectiveTextRange(block)
-            engine.block.setTextColor(block, it.color.toEngineColor(), range.first, range.last)
+        if (isTextLike()) {
+            val (target, range) = engine.block.textStyleTarget(block)
+            engine.block.setTextColor(target, it.color.toEngineColor(), range.first, range.last)
         } else {
             engine.block.setFillSolidColor(block, it.color.toEngineColor())
         }

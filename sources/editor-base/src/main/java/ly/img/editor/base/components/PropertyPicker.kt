@@ -45,6 +45,24 @@ fun <T> PropertyPicker(
     enabled: Boolean = true,
     properties: List<PropertyOption<T>>,
     onPropertyPicked: (T) -> Unit,
+) = PropertyPicker(
+    title = title,
+    propertyValue = propertyValue,
+    isMixed = false,
+    enabled = enabled,
+    properties = properties,
+    onPropertyPicked = onPropertyPicked,
+)
+
+/** A [PropertyPicker] that shows Mixed and checks no option when [isMixed], for blocks that hold different values. */
+@Composable
+internal fun <T> PropertyPicker(
+    title: String,
+    propertyValue: T,
+    isMixed: Boolean,
+    enabled: Boolean = true,
+    properties: List<PropertyOption<T>>,
+    onPropertyPicked: (T) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     Row(
@@ -75,9 +93,13 @@ fun <T> PropertyPicker(
                 modifier = Modifier.padding(ButtonDefaults.TextButtonContentPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val text = remember(properties, propertyValue) {
-                    properties.firstOrNull { it.value == propertyValue }?.text
-                }?.value ?: ""
+                val text = if (isMixed) {
+                    stringResource(ly.img.editor.core.R.string.ly_img_editor_sheet_layer_label_mixed)
+                } else {
+                    remember(properties, propertyValue) {
+                        properties.firstOrNull { it.value == propertyValue }?.text
+                    }?.value ?: ""
+                }
                 Text(
                     text = text,
                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -96,7 +118,7 @@ fun <T> PropertyPicker(
                         properties.forEach { property ->
                             if (property.selectable) {
                                 PropertyItem(
-                                    checked = property.value == propertyValue,
+                                    checked = !isMixed && property.value == propertyValue,
                                     text = property.text.value,
                                     icon = property.icon,
                                     onClick = {

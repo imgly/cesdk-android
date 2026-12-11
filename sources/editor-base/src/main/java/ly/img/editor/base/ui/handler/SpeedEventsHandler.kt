@@ -69,8 +69,8 @@ fun EventsHandler.speedEvents(
     }
 }
 
-private const val SPEED_AUDIO_CUTOFF = 3f
-private const val SPEED_AUDIO_MAX = 3f
+private const val SPEED_AUDIO_CUTOFF = 10f
+private const val SPEED_AUDIO_MAX = 10f
 private const val TRACK_AUTO_OFFSET_KEY = "track/automaticallyManageBlockOffsets"
 
 private fun detectClipCollision(

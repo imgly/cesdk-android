@@ -24,6 +24,7 @@ import ly.img.engine.DesignBlockType
 import ly.img.engine.Engine
 import ly.img.engine.EngineException
 import ly.img.engine.FillType
+import ly.img.engine.SeparateAudioOptions
 import ly.img.engine.UnstableEngineApi
 import okhttp3.OkHttpClient
 import java.io.File
@@ -361,7 +362,6 @@ private fun commit(
     val audioBlock = separateAudio(
         engine = engine,
         clip = clip.block,
-        videoFill = clip.videoFill,
         // The name that the editor's Separate Audio gives a clip without one.
         fallbackName = context.getString(ly.img.editor.core.R.string.ly_img_editor_timeline_clip_audio_title),
     )
@@ -378,12 +378,11 @@ private fun commit(
  * Moves the audio track that the engine plays for [clip], its first one, into a new audio block and mutes [clip], as
  * the editor's "Separate Audio" does for each track. The audio block starts with [clip], plays like it and is named
  * after it, or [fallbackName] when it has no name. The audio of a background clip goes into the audio row directly
- * above the background track, the audio of an overlay into the top audio row. [videoFill] must have loaded.
+ * above the background track, the audio of an overlay into the top audio row. The video of [clip] must have loaded.
  */
 private fun separateAudio(
     engine: Engine,
     clip: DesignBlock,
-    videoFill: DesignBlock,
     fallbackName: String,
 ): DesignBlock {
     val block = engine.block
@@ -397,21 +396,10 @@ private fun separateAudio(
     } else {
         block.getChildren(page).indexOfFirst { isAudioRow(engine, it) }.takeIf { it >= 0 }
     }
-    val audioBlock = block.createAudioFromVideo(
-        videoFill = videoFill,
-        trackIndex = 0,
-        options = AudioFromVideoOptions(keepTrimSettings = true, muteOriginalVideo = true),
-    )
-    if (topAudioRowIndex != null) {
-        block.insertChild(parent = page, child = audioBlock, index = topAudioRowIndex)
-    } else {
-        block.appendChild(parent = page, child = audioBlock)
-    }
-    // Keeps the audio out of the z-index reordering, like an audio block added from the library.
-    block.setAlwaysOnTop(audioBlock, true)
-    block.setTimeOffset(audioBlock, block.getTimeOffset(clip))
-    // The engine names the block after its audio track, and the web timeline shows that name first.
-    block.setName(audioBlock, "")
+    val audioBlock = block.separateAudio(
+        block = clip,
+        options = SeparateAudioOptions(trackIndex = 0, parent = page, index = topAudioRowIndex, alwaysOnTop = true),
+    ).first()
     val clipName = if (block.hasMetadata(clip, NAME_METADATA_KEY)) block.getMetadata(clip, NAME_METADATA_KEY) else ""
     // A video from the gallery has no name.
     block.setMetadata(audioBlock, NAME_METADATA_KEY, clipName.ifEmpty { fallbackName })

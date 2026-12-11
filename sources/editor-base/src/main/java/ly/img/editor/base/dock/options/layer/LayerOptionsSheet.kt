@@ -68,9 +68,10 @@ fun LayerOptionsSheet(
                 colors = UiDefaults.cardColors,
                 modifier = Modifier.sheetCardContentModifier(),
             ) {
+                // A mixed blend mode is in no row, so the list starts at the top.
                 val selectedIndex = remember(
                     uiState.blendMode,
-                ) { blendModesList.indexOfFirst { uiState.blendMode == it.second } }
+                ) { blendModesList.indexOfFirst { uiState.blendMode == it.second }.coerceAtLeast(0) }
                 val lazyListState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
                 LazyColumn(state = lazyListState) {
                     items(blendModesList) {
@@ -103,6 +104,7 @@ fun LayerOptionsSheet(
                         onValueChange = { onEvent(BlockEvent.OnChangeOpacity(it)) },
                         onValueChangeFinished = { onEvent(BlockEvent.OnChangeFinish) },
                         step = 0.01f,
+                        showsReadout = !uiState.isOpacityMixed,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }

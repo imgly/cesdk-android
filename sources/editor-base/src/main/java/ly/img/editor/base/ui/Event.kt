@@ -4,7 +4,10 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import ly.img.editor.base.dock.options.format.SizeModeUi
+import ly.img.editor.base.dock.options.format.TextOverflowUi
 import ly.img.editor.base.dock.options.format.VerticalAlignment
+import ly.img.editor.base.dock.options.format.WrapStyle
+import ly.img.editor.base.dock.options.format.WritingMode
 import ly.img.editor.base.engine.Property
 import ly.img.editor.base.engine.PropertyValue
 import ly.img.editor.base.timeline.clip.Clip
@@ -336,6 +339,11 @@ interface BlockEvent : Event {
         val spacing: Float,
     ) : BlockEvent
 
+    /** [scale] is a factor: 1 is the font's own width. */
+    data class OnChangeHorizontalScale(
+        val scale: Float,
+    ) : BlockEvent
+
     data class OnChangeParagraphSpacing(
         val spacing: Float,
     ) : BlockEvent
@@ -348,8 +356,8 @@ interface BlockEvent : Event {
         val sizeMode: SizeModeUi,
     ) : BlockEvent
 
-    data class OnChangeClipping(
-        val enabled: Boolean,
+    data class OnChangeTextOverflow(
+        val overflow: TextOverflowUi,
     ) : BlockEvent
 
     data class OnChangeHyphenation(
@@ -373,6 +381,19 @@ interface BlockEvent : Event {
 
     data object OnStrikethroughToggle : BlockEvent
 
+    /** Highlights the selected text, or the whole text without a selection, with [color], and turns the highlight on. */
+    data class OnChangeTextHighlightColor(
+        val color: Color,
+    ) : BlockEvent
+
+    /**
+     * Turns the highlight of the selected text, or of the whole text without a selection, on or off. Off keeps the color,
+     * so on restores it. Text that never had a highlight turns on with the engine's default color.
+     */
+    data class OnChangeTextHighlightEnabled(
+        val enabled: Boolean,
+    ) : BlockEvent
+
     /** Inserts a soft hyphen at the text cursor of the edited text, in place of its selection. */
     data object OnInsertSoftHyphen : BlockEvent
 
@@ -394,6 +415,14 @@ interface BlockEvent : Event {
 
     data class OnChangeVerticalAlignment(
         val alignment: VerticalAlignment,
+    ) : BlockEvent
+
+    data class OnChangeWritingMode(
+        val writingMode: WritingMode,
+    ) : BlockEvent
+
+    data class OnChangeWrapStyle(
+        val wrapStyle: WrapStyle,
     ) : BlockEvent
 
     data class OnChangeFont(
@@ -504,8 +533,9 @@ interface BlockEvent : Event {
     object OnResetCrop : BlockEvent
 
     data class OnChangePageSize(
-        val width: Float,
-        val height: Float,
+        // Null keeps the size of each page on that side, for a side whose pages differ.
+        val width: Float?,
+        val height: Float?,
         val unit: DesignUnit,
         val unitValue: Float,
         val applyOnAllPages: Boolean = false,

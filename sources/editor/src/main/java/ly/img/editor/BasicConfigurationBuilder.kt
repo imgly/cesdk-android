@@ -48,6 +48,7 @@ import ly.img.editor.core.iconpack.CloudAlertOutline
 import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.WifiCancel
 import ly.img.editor.core.library.data.SystemGalleryConfiguration
+import ly.img.editor.core.ui.utils.formatForClip
 import ly.img.engine.DesignBlock
 import ly.img.engine.Engine
 import ly.img.engine.EngineException
@@ -55,6 +56,9 @@ import ly.img.engine.MimeType
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
 
 /**
  * Base scope class for all the solutions. Contains helper functions, as well as state objects that render
@@ -94,6 +98,40 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
         key = KEY_STATE_ERROR,
         initial = null,
     )
+
+    /**
+     * The minimum video duration that [MinimumVideoDurationDialog] shows in the overlay, or null to hide the dialog.
+     * [videoExportDuration] sets it when the page is shorter than [ly.img.editor.core.state.EditorState.minVideoDuration].
+     */
+    @UnstableEditorApi
+    var minimumVideoDurationDialog: Duration? by editorContext.mutableStateOf(
+        key = KEY_STATE_MINIMUM_VIDEO_DURATION_DIALOG,
+        initial = null,
+    )
+
+    /**
+     * A helper function that returns how much of [page] a video export should cover, under the duration limits that
+     * [EditorEvent.ApplyVideoDurationConstraints] sets.
+     * A limit that is not positive is ignored, and so is a maximum below the minimum, as in the timeline.
+     *
+     * @param page the page that should be exported.
+     * @return the page duration in seconds, at most the maximum duration. Null when the page is shorter than the
+     * minimum duration: then the export must not start, and [minimumVideoDurationDialog] is set to show the limit.
+     */
+    @UnstableEditorApi
+    fun videoExportDuration(page: DesignBlock = requireNotNull(editorContext.engine.scene.getCurrentPage())): Double? {
+        val state = editorContext.state.value
+        val minDuration = state.minVideoDuration?.takeIf { it > Duration.ZERO }
+        val maxDuration = state.maxVideoDuration
+            ?.takeIf { it > Duration.ZERO }
+            ?.takeIf { minDuration == null || it >= minDuration }
+        val pageDuration = editorContext.engine.block.getDuration(page).seconds
+        if (minDuration != null && pageDuration < minDuration) {
+            minimumVideoDurationDialog = minDuration
+            return null
+        }
+        return (maxDuration?.coerceAtMost(pageDuration) ?: pageDuration).toDouble(DurationUnit.SECONDS)
+    }
 
     /**
      * A helper function that returns the currently active scene or creates it from the given [sceneUri].
@@ -260,7 +298,9 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
      * @param loading the loading overlay logic.
      * @param errorDialog the error dialog logic.
      * @param closeConfirmationDialog the close confirmation dialog logic.
+     * @param minimumVideoDurationDialog the logic of the dialog that blocks a video export below the minimum duration.
      */
+    @OptIn(UnstableEditorApi::class)
     @Composable
     fun Overlay(
         `_`: Nothing = nothing,
@@ -295,12 +335,18 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
                 CloseConfirmationDialog()
             }
         },
+        minimumVideoDurationDialog: @Composable () -> Unit = {
+            this@BasicConfigurationBuilder.minimumVideoDurationDialog?.let {
+                MinimumVideoDurationDialog(minimumDuration = it)
+            }
+        },
         `__`: Nothing = nothing,
     ) {
         backHandler()
         loading()
         errorDialog()
         closeConfirmationDialog()
+        minimumVideoDurationDialog()
     }
 
     /**
@@ -387,8 +433,10 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
      * @param throwable the throwable that was thrown.
      * @param modifier the modifier to apply to the dialog.
      * @param icon the icon to display in the dialog.
-     * @param title the title of the dialog.
-     * @param text the text of the dialog.
+     * @param title the title of the dialog. By default, "Engine error" for an [EngineException] and "Error" for
+     * any other throwable.
+     * @param text the text of the dialog. By default, the resolved copy of an [EngineException], and generic
+     * wording for any other throwable, so its raw message never reaches the user.
      * @param confirmButton the confirm button of the dialog.
      * @param dismissButton the dismiss button of the dialog.
      * @param onDismissRequest executes when the user tries to dismiss the dialog.
@@ -401,12 +449,20 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
         modifier: Modifier = Modifier,
         icon: @Composable (() -> Unit)? = null,
         title: @Composable (() -> Unit)? = {
-            Text(text = stringResource(R.string.ly_img_editor_dialog_error_title))
+            val title = if (throwable is EngineException) {
+                R.string.ly_img_editor_dialog_error_title
+            } else {
+                R.string.ly_img_editor_dialog_error_generic_title
+            }
+            Text(text = stringResource(title))
         },
         text: @Composable (() -> Unit)? = {
             Text(
-                text = (throwable as? EngineException)?.getDisplayMessage(LocalContext.current)
-                    ?: throwable.message ?: "",
+                text = if (throwable is EngineException) {
+                    throwable.getDisplayMessage(LocalContext.current)
+                } else {
+                    stringResource(R.string.ly_img_editor_error_generic)
+                },
             )
         },
         confirmButton: @Composable () -> Unit = {
@@ -496,6 +552,50 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
         )
     }
 
+    /**
+     * A helper composable function for displaying a dialog when a video is shorter than the minimum duration.
+     *
+     * @param minimumDuration the minimum duration that the dialog shows.
+     * @param modifier the modifier to apply to the dialog.
+     * @param title the title of the dialog.
+     * @param text the text of the dialog.
+     * @param onDismissRequest executes when the user tries to dismiss the dialog.
+     * @param confirmButton the confirm button of the dialog.
+     * @param properties the properties of the dialog.
+     */
+    @UnstableEditorApi
+    @Composable
+    fun MinimumVideoDurationDialog(
+        minimumDuration: Duration,
+        `_`: Nothing = nothing,
+        modifier: Modifier = Modifier,
+        title: @Composable (() -> Unit)? = {
+            Text(text = stringResource(R.string.ly_img_editor_dialog_video_min_length_title))
+        },
+        text: @Composable (() -> Unit)? = {
+            Text(text = stringResource(R.string.ly_img_editor_dialog_video_min_length_text, minimumDuration.formatForClip()))
+        },
+        onDismissRequest: () -> Unit = {
+            minimumVideoDurationDialog = null
+        },
+        confirmButton: @Composable () -> Unit = {
+            TextButton(onClick = onDismissRequest) {
+                Text(stringResource(R.string.ly_img_editor_dialog_video_min_length_button))
+            }
+        },
+        properties: DialogProperties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
+        `__`: Nothing = nothing,
+    ) {
+        AlertDialog(
+            modifier = modifier,
+            title = title,
+            text = text,
+            confirmButton = confirmButton,
+            onDismissRequest = onDismissRequest,
+            properties = properties,
+        )
+    }
+
     companion object {
         /**
          * The key to find the [BasicConfigurationBuilder.systemGalleryConfiguration] state property.
@@ -516,5 +616,10 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
          * The key to find the [BasicConfigurationBuilder.error] state property.
          */
         const val KEY_STATE_ERROR = "ly.img.editor.state.error"
+
+        /**
+         * The key to find the [BasicConfigurationBuilder.minimumVideoDurationDialog] state property.
+         */
+        const val KEY_STATE_MINIMUM_VIDEO_DURATION_DIALOG = "ly.img.editor.state.minimumVideoDurationDialog"
     }
 }

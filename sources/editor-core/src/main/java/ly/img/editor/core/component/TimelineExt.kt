@@ -2,6 +2,8 @@
 
 package ly.img.editor.core.component
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import ly.img.camera.core.CaptureMedia
 import ly.img.editor.core.R
 import ly.img.editor.core.component.data.unsafeLazy
@@ -36,6 +39,7 @@ import ly.img.editor.core.iconpack.IconPack
 import ly.img.editor.core.iconpack.LibraryElements
 import ly.img.editor.core.iconpack.Pause
 import ly.img.editor.core.iconpack.Play
+import ly.img.editor.core.iconpack.PlayBoxOutline
 import ly.img.editor.core.iconpack.Repeat
 import ly.img.editor.core.iconpack.RepeatOff
 import ly.img.editor.core.iconpack.VoiceoverAdd
@@ -448,6 +452,57 @@ fun Timeline.AddClipOption.Companion.rememberLibrary(builder: Timeline.AddClipOp
             editorContext.eventHandler.send(
                 EditorEvent.Sheet.Open(SheetType.LibraryAdd(libraryCategory = assetLibrary.clips(), addToBackgroundTrack = true)),
             )
+        }
+        builder()
+    }
+
+/**
+ * The id of the option returned by [Timeline.AddClipOption.Companion.rememberVideoProject].
+ */
+val Timeline.AddClipOption.Id.videoProject by unsafeLazy {
+    EditorComponentId("ly.img.component.timeline.addClip.videoProject")
+}
+
+/**
+ * A composable helper function that creates and remembers the "Add Clip" entry that opens the system
+ * document picker for a saved scene file and merges its content into the scene at the playhead.
+ * A failed merge leaves the scene unchanged and reaches [ly.img.editor.core.configuration.EditorConfiguration.onError].
+ * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
+ *
+ * @param builder the builder lambda to override the default builder.
+ * @return an entry for the "Add Clip" menu.
+ */
+@Composable
+fun Timeline.AddClipOption.Companion.rememberVideoProject(builder: Timeline.AddClipOptionBuilder.() -> Unit = {}): Timeline.AddClipOption =
+    Timeline.AddClipOption.remember(Timeline::AddClipOptionBuilder) {
+        id = { Timeline.AddClipOption.Id.videoProject }
+        vectorIcon = { IconPack.PlayBoxOutline }
+        text = {
+            Column {
+                Text(text = stringResource(R.string.ly_img_editor_timeline_add_clip_option_video_project))
+                Text(
+                    text = stringResource(R.string.ly_img_editor_timeline_add_clip_option_video_project_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        onClick = {
+            // A .scene file has no registered MIME type, so the picker cannot filter by it.
+            val event = EditorEvent.LaunchContract(ActivityResultContracts.OpenDocument(), arrayOf("*/*")) { uri ->
+                uri ?: return@LaunchContract
+                val editorScope = this
+                editorContext.coroutineScope.launch {
+                    runCatching {
+                        val engine = editorContext.engine
+                        val time = engine.scene.getCurrentPage()?.let { engine.block.getPlaybackTime(it) }
+                        engine.scene.mergeScene(sceneUri = uri, time = time)
+                    }.onFailure { throwable ->
+                        editorContext.configuration.value?.onError?.invoke(editorScope, throwable)
+                    }
+                }
+            }
+            editorContext.eventHandler.send(event)
         }
         builder()
     }

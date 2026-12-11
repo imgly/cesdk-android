@@ -22,6 +22,7 @@ import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.library.SelectableAssetList
 import ly.img.editor.core.ui.library.SelectableAssetListProvider
 import ly.img.editor.core.ui.library.state.WrappedAsset
+import ly.img.engine.EffectType
 
 @Composable
 fun EffectSelectionSheet(
@@ -51,6 +52,17 @@ fun EffectSelectionSheet(
             screenState = ScreenState.Main
         }
     }
+    LaunchedEffect(uiState.effect?.designBlock) {
+        // An undo can change the effect while its adjustments are open, and the new effect has other properties.
+        if (screenState !is ScreenState.Main) {
+            onColorPickerActiveChanged(false)
+            screenState = ScreenState.Main
+        }
+    }
+    // A custom shader that the source lists no tile for leaves the None item marked.
+    val selection = uiState.selectedAssetKey.takeIf { key ->
+        uiState.effect?.objectType != EffectType.CustomShader || assets.any { uiState.getAssetKey(it) == key }
+    }
     Column {
         when {
             screenState is ScreenState.Main -> {
@@ -60,7 +72,7 @@ fun EffectSelectionSheet(
                 )
                 SelectableAssetList(
                     modifier = Modifier.navigationBarsPadding(),
-                    selection = uiState.selectedAssetKey,
+                    selection = selection,
                     selectionKey = { uiState.getAssetKey(it) ?: "" },
                     libraryCategory = uiState.libraryCategory,
                     listState = listState,
@@ -104,17 +116,20 @@ fun EffectSelectionSheet(
             screenState is ScreenState.ColorPicker && uiState.effect != null -> {
                 val localScreenState = screenState as ScreenState.ColorPicker
                 val propertyAndValue = remember(uiState.effect, localScreenState.property) {
-                    uiState.effect.properties.first { it.property == localScreenState.property }
+                    uiState.effect.properties.firstOrNull { it.property == localScreenState.property }
                 }
-                PropertyColorPicker(
-                    designBlock = uiState.effect.designBlock,
-                    propertyAndValue = propertyAndValue,
-                    onBack = {
-                        onColorPickerActiveChanged(false)
-                        screenState = ScreenState.AdjustmentPage
-                    },
-                    onEvent = onEvent,
-                )
+                // Null for one frame, when the effect changes while its color picker is open.
+                if (propertyAndValue != null) {
+                    PropertyColorPicker(
+                        designBlock = uiState.effect.designBlock,
+                        propertyAndValue = propertyAndValue,
+                        onBack = {
+                            onColorPickerActiveChanged(false)
+                            screenState = ScreenState.AdjustmentPage
+                        },
+                        onEvent = onEvent,
+                    )
+                }
             }
         }
     }

@@ -115,9 +115,23 @@ data class NavigationBar<Scope : NavigationBar.Scope>(
     // todo replace with nested typealias with kotlin 2.0 bump
     object ListBuilder
 
+    // Not called: [DecoratedContent] renders the rows with the list it builds first.
     @Composable
     override fun Scope.Content(animatedVisibilityScope: AnimatedVisibilityScope?) {
+        Rows(listBuilder.build(this))
+    }
+
+    @Composable
+    override fun Scope.DecoratedContent(animatedVisibilityScope: AnimatedVisibilityScope?) {
         val alignedData = listBuilder.build(this)
+        if (alignedData.hasNoItem()) return
+        decoration(this) { Rows(alignedData) }
+    }
+
+    @Composable
+    private fun Scope.Rows(
+        alignedData: Map<Alignment.Horizontal?, EditorComponent.ListBuilder.AlignmentData<EditorComponent<*>, Arrangement.Horizontal>>,
+    ) {
         Box(
             modifier = modifier,
             contentAlignment = Alignment.Center,
@@ -197,6 +211,7 @@ abstract class AbstractNavigationBarBuilder<Scope : NavigationBar.Scope> : Edito
     /**
      * Decoration of the navigation bar. Useful when you want to add custom background, foreground, shadow, paddings etc.
      * Default value is [NavigationBar.Companion.DefaultDecoration].
+     * Note that the navigation bar renders nothing, not even its decoration, while [listBuilder] builds no item.
      */
     override var decoration: ScopedDecoration<Scope> = {
         NavigationBar.DefaultDecoration(content = it)

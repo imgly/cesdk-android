@@ -19,8 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import ly.img.editor.compose.foundation.clickable
+import ly.img.editor.core.R
 
 @Composable
 fun <T : Any> Tabs(
@@ -37,8 +40,11 @@ fun <T : Any> Tabs(
     ) {
         items.forEachIndexed { index, item ->
             val selected = index == selectedIndex
+            val applied = stringResource(R.string.ly_img_editor_sheet_animations_tab_value_applied)
             Box(
                 modifier = Modifier
+                    // The mark dot has no text, so a screen reader reads the applied value from the tab.
+                    .then(if (item.isSmallIndicatorOn) Modifier.semantics { stateDescription = applied } else Modifier)
                     .height(40.dp)
                     .clip(CircleShape)
                     .background(color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)

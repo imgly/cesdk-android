@@ -2,11 +2,18 @@ package ly.img.camera
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.camera.core.Preview
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,6 +27,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -61,6 +69,8 @@ internal class CameraScreenRule : TestRule {
 
     lateinit var viewModel: CameraViewModel
         private set
+
+    private var pumpMainLooper by mutableStateOf(false)
 
     lateinit var source: StandInCaptureSource
         private set
@@ -108,7 +118,21 @@ internal class CameraScreenRule : TestRule {
             viewModel.engine.start(license = LICENSE, userId = USER_ID)
             viewModel.loadScene()
         }
+        // CameraX binds no camera on the JVM, so the flip needs a preview to hand the engine.
+        viewModel.cameraState.previewUseCase = Preview.Builder().build()
+        // CameraActivity has no action bar. The test activity's bar would cover the toolbar and the timecode.
+        compose.activity.actionBar?.hide()
         compose.setContent {
+            // Only during a capture, otherwise the pump runs the countdown's steps without the test.
+            // `delay`, not `withFrameNanos`: a frame request keeps Compose busy, so `waitForIdle` never returns.
+            if (pumpMainLooper) {
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(FRAME_MILLIS)
+                        drainMainLooper()
+                    }
+                }
+            }
             EditorTheme(useDarkTheme = true) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     CameraView(
@@ -234,6 +258,34 @@ internal class CameraScreenRule : TestRule {
         return runBlocking { result.await() }
     }
 
+    /**
+     * The image of [node]. Compose's `captureToImage` waits for a drawn frame but does not run the main looper, so the
+     * composition runs the due main looper tasks once per frame until the capture ends. The test class needs
+     * `@GraphicsMode(NATIVE)` and [ShadowFrameCommitViewTreeObserver], otherwise no frame commits and the capture
+     * times out.
+     */
+    fun captureToImage(node: SemanticsNodeInteraction): ImageBitmap {
+        pumpMainLooper = true
+        try {
+            return node.captureToImage()
+        } finally {
+            pumpMainLooper = false
+            compose.waitForIdle()
+        }
+    }
+
+    /**
+     * Runs the main looper tasks that are due, until none is due or 1 s passes. Robolectric's `idle()` has no time
+     * limit, and it never returns while the engine posts its next frame from each frame.
+     */
+    private fun drainMainLooper() {
+        val looper = shadowOf(Looper.getMainLooper())
+        val end = System.nanoTime() + DRAIN_BUDGET_NANOS
+        while (!looper.isIdle && System.nanoTime() < end) {
+            looper.runOneTask()
+        }
+    }
+
     private companion object {
         val LICENSE: String = checkNotNull(System.getenv("UBQ_HOST_TEST_LICENSE")) {
             "UBQ_HOST_TEST_LICENSE is not set: run the tests through Gradle (bindings/android/engine/host.gradle)."
@@ -241,5 +293,7 @@ internal class CameraScreenRule : TestRule {
         const val USER_ID = "camera-test"
         const val TIMEOUT_NANOS = 10_000_000_000L
         const val ENGINE_TIMEOUT_NANOS = 60_000_000_000L
+        const val DRAIN_BUDGET_NANOS = 1_000_000_000L
+        const val FRAME_MILLIS = 16L
     }
 }

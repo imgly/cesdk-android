@@ -82,10 +82,13 @@ abstract class EditorComponent<Scope : EditorScope> {
     @Composable
     protected abstract fun Scope.Content(animatedVisibilityScope: AnimatedVisibilityScope?)
 
+    /**
+     * Renders [Content] inside [decoration]. A bar overrides it to render nothing, not even its decoration, while its list
+     * builder builds no item.
+     */
     @Composable
-    @Suppress("NOTHING_TO_INLINE")
-    internal inline fun Scope.ContentInternal(animatedVisibilityScope: AnimatedVisibilityScope?) {
-        Content(animatedVisibilityScope)
+    internal open fun Scope.DecoratedContent(animatedVisibilityScope: AnimatedVisibilityScope?) {
+        decoration(this) { Content(animatedVisibilityScope) }
     }
 
     @Stable
@@ -620,6 +623,11 @@ val alwaysEnabled: ScopedProperty<EditorScope, Boolean> = { true }
 val emptyDecoration: ScopedDecoration<EditorScope> = { it() }
 
 /**
+ * Whether a built list builder holds no item.
+ */
+internal fun Map<*, EditorComponent.ListBuilder.AlignmentData<*, *>>.hasNoItem() = values.all { it.items.isEmpty() }
+
+/**
  * The content of the component.
  */
 @Composable
@@ -699,17 +707,13 @@ private fun <Scope : EditorScope> EditorComponent(
             // It is best to avoid it unless enterTransition and exitTransition are provided.
             if (enterTransition == EnterTransition.None && exitTransition == ExitTransition.None) {
                 if (visible) {
-                    component.decoration(scope) {
-                        scope.ContentInternal(null)
-                    }
+                    scope.DecoratedContent(null)
                 } else {
                     onHide()
                 }
             } else {
                 animatedVisibility(visible, enterTransition, exitTransition) {
-                    component.decoration(scope) {
-                        scope.ContentInternal(this)
-                    }
+                    scope.DecoratedContent(this)
                 }
             }
         }

@@ -63,7 +63,6 @@ fun TransitionSheet(
                     listState = listState,
                     listId = "transitions",
                     assets = uiState.transitions,
-                    thumbnail = { "${uiState.thumbnailsBaseUri}/${it.asset.id.substringAfterLast(".")}.png" },
                     selectedIcon = { if (selected?.properties?.isNotEmpty() == true) IconPack.Filteradjustments else null },
                     onAssetSelected = {
                         onEvent(BlockEvent.OnReplaceTransition(TransitionUiState.SOURCE_ID, uiState.outgoingBlock, it.asset))

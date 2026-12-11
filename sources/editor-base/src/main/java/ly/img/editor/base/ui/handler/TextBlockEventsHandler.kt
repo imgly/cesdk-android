@@ -2,18 +2,28 @@ package ly.img.editor.base.ui.handler
 
 import android.net.Uri
 import ly.img.editor.base.dock.options.format.SizeModeUi
+import ly.img.editor.base.dock.options.format.TextOverflowUi
 import ly.img.editor.base.dock.options.format.VerticalAlignment
+import ly.img.editor.base.dock.options.format.WrapStyle
+import ly.img.editor.base.dock.options.format.WritingMode
 import ly.img.editor.base.dock.options.textonpath.TextOnPathUiState
-import ly.img.editor.base.engine.effectiveTextRange
+import ly.img.editor.base.engine.changesAny
+import ly.img.editor.base.engine.editedTextBlocks
+import ly.img.editor.base.engine.hasNextTextBlock
 import ly.img.editor.base.engine.isCaption
+import ly.img.editor.base.engine.isInTextChain
+import ly.img.editor.base.engine.setTextLineHeightAtCursor
+import ly.img.editor.base.engine.textCursorParagraphIndices
 import ly.img.editor.base.engine.textFontSize
 import ly.img.editor.base.engine.textProperty
+import ly.img.editor.base.engine.textStyleTarget
+import ly.img.editor.base.engine.toEngineColor
 import ly.img.editor.base.ui.BlockEvent.OnBoldToggle
 import ly.img.editor.base.ui.BlockEvent.OnChangeAutomaticFontSize
-import ly.img.editor.base.ui.BlockEvent.OnChangeClipping
 import ly.img.editor.base.ui.BlockEvent.OnChangeFont
 import ly.img.editor.base.ui.BlockEvent.OnChangeFontSize
 import ly.img.editor.base.ui.BlockEvent.OnChangeHorizontalAlignment
+import ly.img.editor.base.ui.BlockEvent.OnChangeHorizontalScale
 import ly.img.editor.base.ui.BlockEvent.OnChangeHyphenation
 import ly.img.editor.base.ui.BlockEvent.OnChangeLanguageTag
 import ly.img.editor.base.ui.BlockEvent.OnChangeLetterCasing
@@ -23,10 +33,15 @@ import ly.img.editor.base.ui.BlockEvent.OnChangeListStyle
 import ly.img.editor.base.ui.BlockEvent.OnChangeParagraphSpacing
 import ly.img.editor.base.ui.BlockEvent.OnChangeScriptStyle
 import ly.img.editor.base.ui.BlockEvent.OnChangeSizeMode
+import ly.img.editor.base.ui.BlockEvent.OnChangeTextHighlightColor
+import ly.img.editor.base.ui.BlockEvent.OnChangeTextHighlightEnabled
 import ly.img.editor.base.ui.BlockEvent.OnChangeTextOnPathFlipped
 import ly.img.editor.base.ui.BlockEvent.OnChangeTextOnPathOffset
+import ly.img.editor.base.ui.BlockEvent.OnChangeTextOverflow
 import ly.img.editor.base.ui.BlockEvent.OnChangeTypeface
 import ly.img.editor.base.ui.BlockEvent.OnChangeVerticalAlignment
+import ly.img.editor.base.ui.BlockEvent.OnChangeWrapStyle
+import ly.img.editor.base.ui.BlockEvent.OnChangeWritingMode
 import ly.img.editor.base.ui.BlockEvent.OnInsertSoftHyphen
 import ly.img.editor.base.ui.BlockEvent.OnItalicToggle
 import ly.img.editor.base.ui.BlockEvent.OnSelectTextOnPath
@@ -63,7 +78,7 @@ fun EventsHandler.textBlockEvents(
         typeface: Typeface,
     ) {
         engine.block.setFont(
-            block = block,
+            blocks = engine.editedTextBlocks(block),
             fontFileUri = fontUri,
             typeface = typeface,
         )
@@ -72,29 +87,29 @@ fun EventsHandler.textBlockEvents(
 
     fun onChangeTypeface(typeface: Typeface) {
         engine.block.setTypeface(
-            block = block,
+            blocks = engine.editedTextBlocks(block),
             typeface = typeface,
         )
         engine.editor.addUndoStep()
     }
 
     fun onBoldToggle() {
-        engine.block.toggleBoldFont(block = block)
+        engine.block.toggleBoldFont(blocks = engine.editedTextBlocks(block))
         engine.editor.addUndoStep()
     }
 
     fun onItalicToggle() {
-        engine.block.toggleItalicFont(block = block)
+        engine.block.toggleItalicFont(blocks = engine.editedTextBlocks(block))
         engine.editor.addUndoStep()
     }
 
     fun onUnderlineToggle() {
-        engine.block.toggleTextDecorationUnderline(block = block)
+        engine.block.toggleTextDecorationUnderline(blocks = engine.editedTextBlocks(block))
         engine.editor.addUndoStep()
     }
 
     fun onStrikethroughToggle() {
-        engine.block.toggleTextDecorationStrikethrough(block = block)
+        engine.block.toggleTextDecorationStrikethrough(blocks = engine.editedTextBlocks(block))
         engine.editor.addUndoStep()
     }
 
@@ -114,6 +129,16 @@ fun EventsHandler.textBlockEvents(
         onStrikethroughToggle()
     }
 
+    register<OnChangeTextHighlightColor> {
+        val (target, range) = engine.block.textStyleTarget(block)
+        engine.block.setTextBackgroundColor(target, it.color.toEngineColor(), range.first, range.last)
+    }
+
+    register<OnChangeTextHighlightEnabled> {
+        val (target, range) = engine.block.textStyleTarget(block)
+        engine.block.setTextBackgroundColorEnabled(target, it.enabled, range.first, range.last)
+    }
+
     register<OnInsertSoftHyphen> {
         // The cursor range is null outside text edit mode. It and `replaceText` both count UTF-16 units.
         val cursor = engine.block.getTextCursorRange() ?: return@register
@@ -129,6 +154,12 @@ fun EventsHandler.textBlockEvents(
 
     // A size picked while Auto is on turns Auto off first, so the frame height grows to the text again.
     register<OnChangeFontSize> {
+        val blocks = engine.editedTextBlocks(block)
+        // Several blocks show no Auto switch, so the size goes to every block as is.
+        if (blocks.size > 1) {
+            engine.block.setTextFontSize(blocks, it.fontSize)
+            return@register
+        }
         // Captions have no automatic font size property.
         if (!engine.block.isCaption(block) && engine.block.getBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED)) {
             engine.block.setHeightMode(block, SizeMode.AUTO)
@@ -138,8 +169,10 @@ fun EventsHandler.textBlockEvents(
     }
 
     // On fixes the frame at its current size, so the fitted size shows. The range matches the web editor.
+    // The engine refuses On for a frame of a text chain, so check it before the frame changes.
     register<OnChangeAutomaticFontSize> {
         if (engine.block.getBoolean(block, AUTOMATIC_FONT_SIZE_ENABLED) == it.enabled) return@register
+        if (it.enabled && engine.block.isInTextChain(block)) return@register
         if (it.enabled) {
             val fontSize = engine.block.textFontSize(block)
             engine.block.setWidth(block, engine.block.getFrameWidth(block))
@@ -161,6 +194,15 @@ fun EventsHandler.textBlockEvents(
     }
 
     register<OnChangeHorizontalAlignment> {
+        val blocks = engine.editedTextBlocks(block)
+        if (blocks.size > 1) {
+            val current = blocks.map { designBlock -> engine.block.getEnum(designBlock, "text/horizontalAlignment") }
+            if (changesAny(current, it.alignment.name)) {
+                engine.block.setTextHorizontalAlignment(blocks, it.alignment)
+                engine.editor.addUndoStep()
+            }
+            return@register
+        }
         val property = engine.block.textProperty(block, "horizontalAlignment")
         if (HorizontalAlignment.valueOf(engine.block.getEnum(block, property)) != it.alignment) {
             engine.block.setEnum(block, property, it.alignment.name)
@@ -176,8 +218,29 @@ fun EventsHandler.textBlockEvents(
         }
     }
 
+    register<OnChangeWritingMode> {
+        if (it.writingMode != WritingMode.Horizontal && engine.block.isInTextChain(block)) return@register
+        if (WritingMode.valueOf(engine.block.getEnum(block, "text/writingMode")) != it.writingMode) {
+            engine.block.setEnum(block, "text/writingMode", it.writingMode.name)
+            engine.editor.addUndoStep()
+        }
+    }
+
+    register<OnChangeWrapStyle> {
+        val property = engine.block.textProperty(block, "wrapStyle")
+        if (WrapStyle.valueOf(engine.block.getEnum(block, property)) != it.wrapStyle) {
+            engine.block.setEnum(block, property, it.wrapStyle.name)
+            engine.editor.addUndoStep()
+        }
+    }
+
     register<OnChangeLetterSpacing> {
         engine.block.setFloat(block, engine.block.textProperty(block, "letterSpacing"), it.spacing)
+    }
+
+    register<OnChangeHorizontalScale> {
+        val (target, range) = engine.block.textStyleTarget(block)
+        engine.block.setTextHorizontalScale(target, it.scale, range.first, range.last)
     }
 
     register<OnChangeParagraphSpacing> {
@@ -185,7 +248,7 @@ fun EventsHandler.textBlockEvents(
     }
 
     register<OnChangeLineHeight> {
-        engine.block.setFloat(block, engine.block.textProperty(block, "lineHeight"), it.height)
+        engine.block.setTextLineHeightAtCursor(block, it.height)
     }
 
     register<OnChangeSizeMode> {
@@ -200,6 +263,8 @@ fun EventsHandler.textBlockEvents(
                 Pair(SizeMode.AUTO, SizeMode.AUTO)
             SizeModeUi.UNKNOWN -> throw IllegalStateException("Unknown size mode")
         }
+        // The engine refuses Auto height while the text continues in a next frame, so check it before the width changes.
+        if (newHeightMode == SizeMode.AUTO && engine.block.hasNextTextBlock(block)) return@register
 
         if (
             newWidthMode != engine.block.getWidthMode(block) ||
@@ -222,8 +287,18 @@ fun EventsHandler.textBlockEvents(
         }
     }
 
-    register<OnChangeClipping> {
-        engine.block.setBoolean(block, engine.block.textProperty(block, "clipLinesOutsideOfFrame"), it.enabled)
+    register<OnChangeTextOverflow> {
+        if (it.overflow == TextOverflowUi.SHOW && engine.block.hasNextTextBlock(block)) return@register
+        engine.block.setBoolean(
+            block,
+            engine.block.textProperty(block, "clipLinesOutsideOfFrame"),
+            it.overflow != TextOverflowUi.SHOW,
+        )
+        engine.block.setBoolean(
+            block,
+            engine.block.textProperty(block, "ellipsizeOverflow"),
+            it.overflow == TextOverflowUi.ELLIPSIS,
+        )
         engine.editor.addUndoStep()
     }
 
@@ -248,25 +323,26 @@ fun EventsHandler.textBlockEvents(
 
     register<OnChangeLetterCasing> {
         val casing = it.casing
-        val range = engine.block.effectiveTextRange(block)
-        val cases = engine.block.getTextCases(block, range.first, range.last)
+        val (target, range) = engine.block.textStyleTarget(block)
+        val cases = engine.block.getTextCases(target, range.first, range.last)
         if (cases.any { case -> case != casing }) {
-            engine.block.setTextCase(block, casing, range.first, range.last)
+            engine.block.setTextCase(target, casing, range.first, range.last)
             engine.editor.addUndoStep()
         }
     }
 
     register<OnChangeScriptStyle> {
         val scriptStyle = it.scriptStyle
-        val range = engine.block.effectiveTextRange(block)
-        val styles = engine.block.getTextScriptStyles(block, range.first, range.last)
+        val (target, range) = engine.block.textStyleTarget(block)
+        val styles = engine.block.getTextScriptStyles(target, range.first, range.last)
         if (styles.any { style -> style != scriptStyle }) {
-            engine.block.setTextScriptStyle(block, scriptStyle, range.first, range.last)
+            engine.block.setTextScriptStyle(target, scriptStyle, range.first, range.last)
             engine.editor.addUndoStep()
         }
     }
 
     register<OnSelectTextOnPath> {
+        if (engine.block.isInTextChain(block)) return@register
         val asset = it.asset
         if (asset == null) {
             engine.block.setTextOnPath(block, svgPath = null)
@@ -296,12 +372,7 @@ fun EventsHandler.textBlockEvents(
     }
 
     register<OnChangeListStyle> {
-        val cursorRange = engine.block.getTextCursorRange()
-        val paragraphIndices = if (cursorRange != null) {
-            engine.block.getTextParagraphIndices(block, cursorRange.first, cursorRange.last)
-        } else {
-            null
-        }
+        val paragraphIndices = engine.block.textCursorParagraphIndices(block)
         val currentStyle = runCatching {
             engine.block.getTextListStyle(block, paragraphIndices?.firstOrNull() ?: 0)
         }.getOrDefault(ListStyle.NONE)

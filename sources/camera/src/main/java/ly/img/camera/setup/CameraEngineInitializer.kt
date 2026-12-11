@@ -1,11 +1,13 @@
 package ly.img.camera.setup
 
+import android.util.Log
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSavedStateRegistryOwner
 import androidx.concurrent.futures.await
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import ly.img.camera.core.EngineConfiguration
 import ly.img.engine.Engine
@@ -32,6 +34,8 @@ internal fun CameraEngineInitializer(
             )
             loadScene()
         }.onFailure {
+            // The error screen shows the resolved copy or the camera wording, not always this text, so log it.
+            if (it !is CancellationException) Log.e("CESDK", "Camera engine initialization failed.", it)
             onResult(Result.failure(it))
         }.onSuccess {
             val cameraProvider = deferredCameraProvider.await()

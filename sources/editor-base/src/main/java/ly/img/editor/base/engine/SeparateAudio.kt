@@ -1,10 +1,10 @@
 package ly.img.editor.base.engine
 
 import ly.img.editor.core.ui.engine.getFillType
-import ly.img.engine.AudioFromVideoOptions
 import ly.img.engine.DesignBlock
 import ly.img.engine.Engine
 import ly.img.engine.FillType
+import ly.img.engine.SeparateAudioOptions
 
 /**
  * Moves the audio of [clip] into one new audio block per audio track and mutes [clip]. The audio blocks start with
@@ -36,25 +36,14 @@ suspend fun Engine.separateAudio(
     } else {
         block.getChildren(page).indexOfFirst(block::containsAudio).takeIf { it >= 0 }
     }
-    val audioBlocks = block.createAudiosFromVideo(
-        videoFill = fill,
-        options = AudioFromVideoOptions(keepTrimSettings = true, muteOriginalVideo = true),
+    val audioBlocks = block.separateAudio(
+        block = clip,
+        options = SeparateAudioOptions(parent = page, index = topAudioRowIndex, alwaysOnTop = true),
     )
-    val timeOffset = block.getTimeOffset(clip)
     val clipName = if (block.hasMetadata(clip, NAME_METADATA_KEY)) block.getMetadata(clip, NAME_METADATA_KEY) else ""
     // A video from the gallery has no name.
     val audioName = clipName.ifEmpty { fallbackName }
     audioBlocks.forEachIndexed { index, audioBlock ->
-        if (topAudioRowIndex != null) {
-            block.insertChild(parent = page, child = audioBlock, index = topAudioRowIndex + index)
-        } else {
-            block.appendChild(parent = page, child = audioBlock)
-        }
-        // Keeps the audio out of the z-index reordering, like an audio block added from the library.
-        block.setAlwaysOnTop(audioBlock, true)
-        block.setTimeOffset(audioBlock, timeOffset)
-        // The engine names the block after its audio track, and the web timeline shows that name first.
-        block.setName(audioBlock, "")
         val name = if (audioBlocks.size > 1) "$audioName ${index + 1}" else audioName
         block.setMetadata(audioBlock, NAME_METADATA_KEY, name)
     }

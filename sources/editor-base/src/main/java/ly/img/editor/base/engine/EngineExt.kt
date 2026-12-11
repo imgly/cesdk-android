@@ -46,6 +46,40 @@ fun Engine.canBringForward(designBlock: DesignBlock): Boolean {
     return children.last() != designBlock
 }
 
+/**
+ * Moves each of [designBlocks] that can move one layer up, the top one first.
+ * A block stays below a selected neighbour that cannot move, so the selected blocks keep their order.
+ * @return true when a block moved.
+ */
+fun Engine.bringEachForward(designBlocks: List<DesignBlock>): Boolean =
+    moveEach(designBlocks, step = 1, canMove = ::canBringForward, move = block::bringForward)
+
+/**
+ * Moves each of [designBlocks] that can move one layer down, the bottom one first.
+ * A block stays above a selected neighbour that cannot move, so the selected blocks keep their order.
+ * @return true when a block moved.
+ */
+fun Engine.sendEachBackward(designBlocks: List<DesignBlock>): Boolean =
+    moveEach(designBlocks, step = -1, canMove = ::canSendBackward, move = block::sendBackward)
+
+private fun Engine.moveEach(
+    designBlocks: List<DesignBlock>,
+    step: Int,
+    canMove: (DesignBlock) -> Boolean,
+    move: (DesignBlock) -> Unit,
+): Boolean {
+    fun siblings(designBlock: DesignBlock) = block.getParent(designBlock)?.let(block::getChildren).orEmpty()
+    val selected = designBlocks.toSet()
+    var moved = false
+    designBlocks.sortedByDescending { siblings(it).indexOf(it) * step }.forEach { designBlock ->
+        val siblings = siblings(designBlock)
+        if (!canMove(designBlock) || siblings.getOrNull(siblings.indexOf(designBlock) + step) in selected) return@forEach
+        move(designBlock)
+        moved = true
+    }
+    return moved
+}
+
 fun Engine.canSendBackward(designBlock: DesignBlock): Boolean {
     val parent = block.getParent(designBlock) ?: return false
     if (block.getType(parent) == DesignBlockType.Track.key) {
@@ -84,7 +118,17 @@ private fun Engine.getReorderableChildren(
     }
 }
 
-fun Engine.duplicate(designBlock: DesignBlock) {
+fun Engine.duplicate(designBlock: DesignBlock) = duplicate(listOf(designBlock))
+
+/**
+ * Duplicates each of [designBlocks] and selects the copies instead of the originals, in one undo step.
+ */
+fun Engine.duplicate(designBlocks: List<DesignBlock>) {
+    designBlocks.forEach { duplicateOne(it) }
+    editor.addUndoStep()
+}
+
+private fun Engine.duplicateOne(designBlock: DesignBlock) {
     val duplicateBlock = block.duplicate(designBlock)
     placeAudioCopyAboveTheOriginal(original = designBlock, copy = duplicateBlock)
     if (!block.isTransformLocked(designBlock)) {
@@ -107,7 +151,6 @@ fun Engine.duplicate(designBlock: DesignBlock) {
     }
     block.setSelected(designBlock, false)
     block.setSelected(duplicateBlock, true)
-    editor.addUndoStep()
 }
 
 /**
@@ -125,8 +168,13 @@ private fun Engine.placeAudioCopyAboveTheOriginal(
     block.insertChild(parent, copy, block.getChildren(parent).indexOf(original))
 }
 
-fun Engine.delete(designBlock: DesignBlock) {
-    block.destroy(designBlock)
+fun Engine.delete(designBlock: DesignBlock) = delete(listOf(designBlock))
+
+/**
+ * Destroys each of [designBlocks] in one undo step.
+ */
+fun Engine.delete(designBlocks: List<DesignBlock>) {
+    designBlocks.forEach(block::destroy)
     editor.addUndoStep()
 }
 
@@ -204,6 +252,14 @@ fun Engine.showPage(index: Int) {
     scene.getPages().forEachIndexed { idx, page ->
         overrideAndRestore(page, Scope.LayerVisibility) {
             block.setVisible(block = it, visible = idx == index)
+        }
+    }
+}
+
+internal fun Engine.showAllPages() {
+    scene.getPages().forEach { page ->
+        overrideAndRestore(page, Scope.LayerVisibility) {
+            block.setVisible(block = it, visible = true)
         }
     }
 }

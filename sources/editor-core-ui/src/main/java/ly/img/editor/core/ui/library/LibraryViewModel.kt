@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.request.SuccessResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import ly.img.camera.core.Capture
 import ly.img.editor.core.EditorContext
 import ly.img.editor.core.EditorScope
@@ -77,20 +79,26 @@ import ly.img.editor.core.ui.library.util.resolveGroupTitle
 import ly.img.editor.core.ui.register
 import ly.img.engine.Asset
 import ly.img.engine.AssetDefinition
+import ly.img.engine.AssetPlacement
 import ly.img.engine.ContentFillMode
 import ly.img.engine.DesignBlock
 import ly.img.engine.DesignBlockType
 import ly.img.engine.Engine
+import ly.img.engine.EngineErrorCode
+import ly.img.engine.EngineException
 import ly.img.engine.FillType
 import ly.img.engine.FindAssetsQuery
 import ly.img.engine.FindAssetsResult
 import ly.img.engine.PositionMode
 import ly.img.engine.ShapeType
+import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.Stack
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
@@ -239,7 +247,12 @@ class LibraryViewModel(
             var resolvedAssetSourceType = assetSourceType
             var resolvedAsset = asset
             val applyResult = runCatching {
-                engine.asset.applyAssetSourceAsset(resolvedAssetSourceType.sourceId, resolvedAsset)
+                val placement = if (resolvedAssetSourceType.sourceId == AssetSourceType.TextDesigns.sourceId) {
+                    AssetPlacement(parent = engine.getCurrentPage())
+                } else {
+                    AssetPlacement()
+                }
+                engine.asset.applyAssetSourceAsset(resolvedAssetSourceType.sourceId, resolvedAsset, placement)
             }.onFailure {
                 Log.w(
                     TAG,
@@ -276,6 +289,7 @@ class LibraryViewModel(
 
             placeDesignBlock(
                 asset = resolvedAsset,
+                sourceType = resolvedAssetSourceType,
                 designBlock = finalDesignBlock,
                 inBackgroundTrack = addToBackgroundTrack,
             )
@@ -428,20 +442,40 @@ class LibraryViewModel(
         designBlock: DesignBlock,
         assetType: AssetType = AssetType.Image,
     ) {
+        val isTextDesign = assetSourceType.sourceId == AssetSourceType.TextDesigns.sourceId
         viewModelScope.launch {
             engine.awaitEngineAndSceneLoad()
-            // TODO: Setting asset kind and looping should be handled by the engine
-            if (engine.block.supportsFill(designBlock)) {
-                val fill = engine.block.getFill(designBlock)
-                if (fill != null && engine.block.supportsPlaybackControl(fill)) {
-                    engine.block.setLooping(fill, looping = asset.getMeta("looping").toBoolean())
+            // Text Designs restyle the same text block without changing its kind or fill playback.
+            if (!isTextDesign) {
+                // TODO: Setting asset kind and looping should be handled by the engine
+                if (engine.block.supportsFill(designBlock)) {
+                    val fill = engine.block.getFill(designBlock)
+                    if (fill != null && engine.block.supportsPlaybackControl(fill)) {
+                        engine.block.setLooping(fill, looping = asset.getMeta("looping").toBoolean())
+                    }
                 }
+                val defaultKind = DesignBlockType.get(engine.block.getType(designBlock)).key
+                val currentKind = runCatching { engine.block.getKind(designBlock) }.getOrDefault(defaultKind)
+                val replacementKind = asset.getMeta("kind") ?: currentKind.takeUnless { it == VOICEOVER_KIND } ?: defaultKind
+                engine.block.setKind(designBlock, kind = replacementKind)
             }
-            val defaultKind = DesignBlockType.get(engine.block.getType(designBlock)).key
-            val currentKind = runCatching { engine.block.getKind(designBlock) }.getOrDefault(defaultKind)
-            val replacementKind = asset.getMeta("kind") ?: currentKind.takeUnless { it == VOICEOVER_KIND } ?: defaultKind
-            engine.block.setKind(designBlock, kind = replacementKind)
-            engine.asset.applyAssetSourceAsset(assetSourceType.sourceId, asset, designBlock)
+            try {
+                if (isTextDesign) {
+                    if (!engine.block.isValid(designBlock)) return@launch
+                    engine.asset.applyAssetSourceAsset(assetSourceType.sourceId, asset, designBlock)
+                    engine.editor.addUndoStep()
+                    return@launch
+                }
+                engine.asset.applyAssetSourceAsset(assetSourceType.sourceId, asset, designBlock)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                if (!isTextDesign) throw exception
+                if ((exception as? EngineException)?.code != EngineErrorCode.ASYNC_OPERATION_CANCELLED) {
+                    _assetApplyError.tryEmit(exception)
+                }
+                return@launch
+            }
             if (assetType == AssetType.Sticker) {
                 engine.overrideAndRestore(designBlock, Scope.LayerCrop) {
                     engine.block.setContentFillMode(designBlock, ContentFillMode.CONTAIN)
@@ -479,7 +513,7 @@ class LibraryViewModel(
                 }
             }
         }
-        engine.editor.addUndoStep()
+        if (!isTextDesign) engine.editor.addUndoStep()
     }
 
     /** Registers [AssetSourceType.TypefaceUploads] when the host has not, so the font list can always take uploads. */
@@ -542,12 +576,16 @@ class LibraryViewModel(
 
     private suspend fun placeDesignBlock(
         asset: Asset,
+        sourceType: AssetSourceType,
         designBlock: DesignBlock,
         inBackgroundTrack: Boolean,
     ) {
         setBlockName(asset, designBlock)
 
         val page = engine.getCurrentPage()
+        // The layout can finish after a page switch. Keep the engine's original placement in that case.
+        val isTextDesign = sourceType.sourceId == AssetSourceType.TextDesigns.sourceId
+        if (isTextDesign && engine.block.getParent(designBlock) != page) return
 
         if (inBackgroundTrack) {
             val backgroundTrack = engine.getSafeBackgroundTrack()
@@ -655,6 +693,21 @@ class LibraryViewModel(
         if (pageWidth > cameraWidth) {
             engine.block.scale(designBlock, cameraWidth / pageWidth, 0.5f, 0.5f)
         }
+
+        // Shift by up to 8 % of the visible page, as the engine's default placement does, otherwise successive adds stack.
+        val offsetX = randomOffset(engine.dpToCanvasUnit(visiblePageRect.width()), engine.block.getFrameWidth(designBlock))
+        val offsetY = randomOffset(engine.dpToCanvasUnit(visiblePageRect.height()), engine.block.getFrameHeight(designBlock))
+        engine.block.setPositionX(designBlock, engine.block.getPositionX(designBlock) + offsetX)
+        engine.block.setPositionY(designBlock, engine.block.getPositionY(designBlock) + offsetY)
+    }
+
+    // The limit keeps the block inside the visible page, so a block as large as it stays centred.
+    private fun randomOffset(
+        visibleSize: Float,
+        blockSize: Float,
+    ): Float {
+        val limit = min(MAX_PLACEMENT_OFFSET * visibleSize, (visibleSize - blockSize) / 2)
+        return if (limit > 0f) Random.nextDouble(-limit.toDouble(), limit.toDouble()).toFloat() else 0f
     }
 
     private fun onDispose(libraryCategories: List<LibraryCategory>) {
@@ -942,14 +995,13 @@ class LibraryViewModel(
             state
         }
         val context = editor.activity
+        val registeredSourceIds = engine.asset.findAllSources().toSet()
         content.sections.forEachIndexed { sectionIndex, section ->
-            // Sections that expand into per-group sub-sections render nothing when their asset
-            // source is not registered, instead of falling back to a dead umbrella section.
-            if (section.groupTitleKeyPrefix != null) {
-                val registeredSourceIds = engine.asset.findAllSources()
-                if (section.sourceTypes.none { it.sourceId in registeredSourceIds }) {
-                    return@forEachIndexed
-                }
+            // Asset packs may omit text preset sources or sources with grouped sections.
+            if ((section.assetType == AssetType.TextStylePreset || section.groupTitleKeyPrefix != null) &&
+                section.sourceTypes.none { it.sourceId in registeredSourceIds }
+            ) {
+                return@forEachIndexed
             }
             val sectionTitleRes = section.titleRes
             // Resolve sub-sections first so we can decide whether to emit the umbrella header.
@@ -1163,10 +1215,71 @@ class LibraryViewModel(
                 ?.let { fontDataMapper.getFontData(it, asset.getMeta("fontWeight")?.toInt()) },
         )
         else -> WrappedAsset.GenericAsset(
-            asset = asset,
+            asset = withDrawnSvgThumbnail(asset),
             assetType = assetType,
             assetSourceType = assetSourceType,
         )
+    }
+
+    /**
+     * @return [asset] with a thumbnail that the engine drew, when it is an SVG image whose thumbnail is the SVG file
+     * itself. The image loader of the cards has no SVG decoder. Otherwise, or when the engine cannot draw it, [asset].
+     */
+    private suspend fun withDrawnSvgThumbnail(asset: Asset): Asset {
+        val uri = asset.getUri()
+        if (asset.getMeta("mimeType") != SVG_MIME_TYPE || asset.getThumbnailUri() != uri) return asset
+        // One file per image, so a later library or session reuses it.
+        val digest = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }
+        val file = File(Environment.getEditorCacheDir(), "svg-thumbnail-$digest.webp")
+        val drawn = withContext(Dispatchers.IO) { file.exists() } ||
+            runCatching { drawThumbnail(uri, file) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "The engine could not draw the thumbnail of $uri", it)
+                }
+                .getOrDefault(false)
+        return if (drawn) asset.copy(meta = asset.meta.orEmpty() + ("thumbUri" to Uri.fromFile(file).toString())) else asset
+    }
+
+    /**
+     * Draws a WebP preview of the image at [uri] into [file] on a hidden block, because the engine draws only blocks in
+     * the scene. The block is a child of the scene, not of a page, so the pages keep their children. It joins the scene
+     * only after its image loaded, so that an undo step taken meanwhile is unlikely to contain it.
+     *
+     * @return whether it drew the preview. It does not when the scene cannot hold the block.
+     */
+    private suspend fun drawThumbnail(
+        uri: String,
+        file: File,
+    ): Boolean {
+        val scene = engine.scene.get() ?: return false
+        val block = engine.block.create(DesignBlockType.Graphic)
+        try {
+            // A block that the scope forbids to destroy would stay in the scene.
+            if (!engine.block.isAllowedByScope(block, "lifecycle/destroy")) return false
+            engine.block.setVisible(block, false)
+            engine.block.setShape(block, engine.block.createShape(ShapeType.Rect))
+            val fill = engine.block.createFill(FillType.Image)
+            engine.block.setFill(block, fill)
+            engine.block.setString(fill, "fill/image/imageFileURI", uri)
+            engine.block.setContentFillMode(block, ContentFillMode.CONTAIN)
+            engine.block.setWidth(block, SVG_THUMBNAIL_SIZE)
+            engine.block.setHeight(block, SVG_THUMBNAIL_SIZE)
+            engine.block.forceLoadResources(listOf(block))
+            engine.block.appendChild(parent = scene, child = block)
+            val preview = engine.block.exportPreview(block)
+            val bytes = ByteArray(preview.remaining()).also { preview.get(it) }
+            return withContext(Dispatchers.IO) {
+                file.parentFile?.mkdirs()
+                // A rename, so that a write that stops halfway leaves no file to reuse. Two sections can draw the same
+                // image at once, so each write has its own temporary file, and the later rename can fail.
+                val partial = File.createTempFile("svg-thumbnail-", ".partial", file.parentFile)
+                partial.writeBytes(bytes)
+                partial.renameTo(file) || file.exists().also { partial.delete() }
+            }
+        } finally {
+            if (engine.block.isValid(block)) engine.block.destroy(block)
+        }
     }
 
     private suspend fun findAssets(
@@ -1365,5 +1478,10 @@ class LibraryViewModel(
     companion object {
         private const val TAG = "LibraryViewModel"
         private const val VOICEOVER_KIND = "voiceover"
+        private const val MAX_PLACEMENT_OFFSET = 0.08f
+        private const val SVG_MIME_TYPE = "image/svg+xml"
+
+        // The engine scales a preview down to 512 x 512 pixels, and the cards are square.
+        private const val SVG_THUMBNAIL_SIZE = 512f
     }
 }

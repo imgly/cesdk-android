@@ -45,6 +45,7 @@ internal fun setSettingsForEditorUi(
         setSettingEnum("camera/clamping/overshootMode", CAMERA_OVERSHOOT_MODE_CENTER)
         setSettingColor("placeholderHighlightColor", getSettingColor("highlightColor"))
         setSettingBoolean("features/removeForegroundTracksOnSceneLoad", false)
+        setSettingBoolean("features/smartQuotesEnabled", true)
 
         scopes.forEach {
             setGlobalScope(it, GlobalScope.DEFER)

@@ -120,6 +120,8 @@ import ly.img.editor.base.dock.options.speed.SpeedBottomSheetContent
 import ly.img.editor.base.dock.options.speed.SpeedSheet
 import ly.img.editor.base.dock.options.textBackground.TextBackgroundBottomSheet
 import ly.img.editor.base.dock.options.textBackground.TextBackgroundBottomSheetContent
+import ly.img.editor.base.dock.options.textHighlight.TextHighlightBottomSheetContent
+import ly.img.editor.base.dock.options.textHighlight.TextHighlightOptionsSheet
 import ly.img.editor.base.dock.options.textonpath.TextOnPathBottomSheetContent
 import ly.img.editor.base.dock.options.textonpath.TextOnPathSheet
 import ly.img.editor.base.dock.options.transition.TransitionBottomSheetContent
@@ -389,7 +391,7 @@ fun EditorScope.EditorUi(
                     uiScope.launch {
                         snackBarHostState.showSnackbar(
                             message = (it.throwable as? EngineException)?.getDisplayMessage(activity)
-                                ?: it.throwable.message ?: "",
+                                ?: activity.resources.getString(R.string.ly_img_editor_error_generic),
                             duration = it.duration,
                         )
                     }
@@ -662,6 +664,11 @@ fun EditorScope.EditorUi(
                                     )
                                     is TextOnPathBottomSheetContent -> TextOnPathSheet(content.uiState, onEvent)
                                     is TextBackgroundBottomSheetContent -> TextBackgroundBottomSheet(
+                                        uiState = content.uiState,
+                                        onColorPickerActiveChanged = onColorPickerActiveChanged,
+                                        onEvent = onEvent,
+                                    )
+                                    is TextHighlightBottomSheetContent -> TextHighlightOptionsSheet(
                                         uiState = content.uiState,
                                         onColorPickerActiveChanged = onColorPickerActiveChanged,
                                         onEvent = onEvent,

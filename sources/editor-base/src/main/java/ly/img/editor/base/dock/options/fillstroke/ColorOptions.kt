@@ -15,6 +15,10 @@ import ly.img.editor.core.theme.fillAndStrokeColors
 import ly.img.editor.core.ui.ColorButton
 import ly.img.editor.core.ui.utils.ThemePreview
 
+/**
+ * @param partlyEnabled whether the color is on for only part of the selection, so neither no color nor a color shows as
+ * selected.
+ */
 @Composable
 fun ColorOptions(
     enabled: Boolean,
@@ -25,6 +29,7 @@ fun ColorOptions(
     allowDisableColor: Boolean = true,
     punchHole: Boolean = false,
     colors: List<Color> = fillAndStrokeColors,
+    partlyEnabled: Boolean = false,
 ) {
     val uniformColor = selectedColors.singleOrNull()
     val pickerColor = selectedColors.firstOrNull() ?: Color.Black
@@ -39,7 +44,7 @@ fun ColorOptions(
             ColorButton(
                 color = null,
                 modifier = Modifier.weight(1f),
-                selected = !enabled,
+                selected = !enabled && !partlyEnabled,
                 onClick = onNoColorSelected,
                 punchHole = punchHole,
             )

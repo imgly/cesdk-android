@@ -143,9 +143,23 @@ data class Dock<Scope : Dock.Scope>(
     // todo replace with nested typealias with kotlin 2.0 bump
     object ListBuilder
 
+    // Not called: [DecoratedContent] renders the rows with the list it builds first.
     @Composable
     override fun Scope.Content(animatedVisibilityScope: AnimatedVisibilityScope?) {
+        Rows(listBuilder.build(this))
+    }
+
+    @Composable
+    override fun Scope.DecoratedContent(animatedVisibilityScope: AnimatedVisibilityScope?) {
         val alignedData = listBuilder.build(this)
+        if (alignedData.hasNoItem()) return
+        decoration(this) { Rows(alignedData) }
+    }
+
+    @Composable
+    private fun Scope.Rows(
+        alignedData: Map<Alignment.Horizontal?, EditorComponent.ListBuilder.AlignmentData<EditorComponent<*>, Arrangement.Horizontal>>,
+    ) {
         Box(modifier = modifier) {
             alignedData.forEach { (alignment, data) ->
                 // Main list
@@ -222,6 +236,7 @@ abstract class AbstractDockBuilder<Scope : Dock.Scope> : EditorComponentBuilder<
     /**
      * Decoration of this component. Useful when you want to add custom background, foreground, shadow, paddings etc.
      * Default value is [Dock.Companion.DefaultDecoration].
+     * Note that the dock renders nothing, not even its decoration, while [listBuilder] builds no item.
      */
     override var decoration: ScopedDecoration<Scope> = {
         Dock.DefaultDecoration(content = it)

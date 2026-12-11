@@ -67,6 +67,7 @@ import ly.img.editor.core.ui.library.CropLibraryCategory
 import ly.img.editor.core.ui.library.CustomAssetList
 import ly.img.editor.core.ui.library.ItemContentPayload
 import ly.img.editor.core.ui.library.SelectableAssetList
+import ly.img.editor.core.ui.library.state.WrappedAsset
 import ly.img.editor.core.ui.sheet.Sheet
 import ly.img.engine.AssetTransformPreset
 import ly.img.engine.ContentFillMode
@@ -113,6 +114,10 @@ fun CropSheet(
     }
 
     var isResizeDialogOpen by remember { mutableStateOf(false) }
+
+    val applyPreset: (WrappedAsset?) -> Unit = { asset ->
+        onEvent(BlockEvent.OnReplaceCropPreset(wrappedAsset = asset, applyOnAllPages = uiState.cropMode.applyOnAllPages))
+    }
 
     SheetHeader(
         title = stringResource(id = uiState.cropMode.titleRes),
@@ -193,17 +198,11 @@ fun CropSheet(
             SelectableAssetList(
                 modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                 selection = uiState.selectedAssetKey,
-                selectionKey = { "" },
+                selectionKey = { it.asset.id },
                 libraryCategory = CropLibraryCategory.Page,
                 listState = assetListState,
-                onAssetSelected = {
-                    onEvent(
-                        BlockEvent.OnReplaceCropPreset(
-                            wrappedAsset = it,
-                            applyOnAllPages = uiState.cropMode.applyOnAllPages,
-                        ),
-                    )
-                },
+                onAssetSelected = applyPreset,
+                onAssetReselected = applyPreset,
                 groupFilter = selectedGroup?.id,
                 addSeparator = true,
                 hasNoneItem = false,
@@ -212,17 +211,11 @@ fun CropSheet(
             CustomAssetList(
                 modifier = Modifier.height(64.dp + 16.dp).padding(top = 8.dp, bottom = 8.dp),
                 selection = uiState.selectedAssetKey,
-                selectionKey = { "" },
+                selectionKey = { it.asset.id },
                 libraryCategory = CropLibraryCategory.Crop,
                 listState = assetListState,
-                onAssetSelected = {
-                    onEvent(
-                        BlockEvent.OnReplaceCropPreset(
-                            wrappedAsset = it,
-                            applyOnAllPages = uiState.cropMode.applyOnAllPages,
-                        ),
-                    )
-                },
+                onAssetSelected = applyPreset,
+                onAssetReselected = applyPreset,
                 contentPadding = PaddingValues(horizontal = 0.dp),
                 groupFilter = selectedGroup?.id,
                 addSeparator = true,
@@ -285,8 +278,12 @@ fun CropSheet(
                                     .align(Alignment.CenterVertically),
                             )
                             Text(
-                                text =
-                                    "${uiState.resizeState.width.roundToInt()} × ${uiState.resizeState.height.roundToInt()} ${uiState.resizeState.unit.unitSuffix}",
+                                text = uiState.resizeState.let { state ->
+                                    val mixed = stringResource(R.string.ly_img_editor_sheet_crop_label_mixed)
+                                    val width = state.pageWidth?.roundToInt() ?: mixed
+                                    val height = state.pageHeight?.roundToInt() ?: mixed
+                                    "$width × $height ${state.unit.unitSuffix}"
+                                },
                                 modifier = Modifier
                                     .padding(horizontal = 8.dp, vertical = 10.dp),
                                 style = MaterialTheme.typography.labelLarge,
@@ -448,8 +445,8 @@ fun SheetPreview(mode: SheetType.Crop.Mode = SheetType.Crop.Mode.ImageCrop) {
                     uiState = CropUiState(
                         cropMode = style.mode,
                         resizeState = ResizeUiState(
-                            width = 800f,
-                            height = 600f,
+                            pageWidth = 800f,
+                            pageHeight = 600f,
                             dpi = 1,
                             pixelScaleFactor = 1f,
                             unit = DesignUnitEntry(

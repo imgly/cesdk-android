@@ -561,6 +561,7 @@ data class Timeline(
             UnalignedListBuilder.remember {
                 add { AddClipOption.rememberCamera() }
                 add { AddClipOption.rememberLibrary() }
+                add { AddClipOption.rememberVideoProject() }
             }
         }
 

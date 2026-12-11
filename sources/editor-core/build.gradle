@@ -47,6 +47,7 @@ tasks.named("preBuild").configure { dependsOn(updateErrorLocalizationTask) }
 tasks.named("build").configure { dependsOn(updateErrorLocalizationTask) }
 
 dependencies {
+    testImplementation libs.junit
     api libs.cesdk.engine
     api libs.androidx.activity
 

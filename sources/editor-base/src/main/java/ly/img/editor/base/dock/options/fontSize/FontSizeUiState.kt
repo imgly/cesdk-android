@@ -2,6 +2,8 @@ package ly.img.editor.base.dock.options.fontSize
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import ly.img.editor.base.dock.options.fontSize.FontSizeUiState.Size.Large
+import ly.img.editor.base.dock.options.format.filterFontSizePresets
+import ly.img.editor.base.dock.options.format.fontSizeRange
 import ly.img.editor.base.engine.textFontSize
 import ly.img.editor.core.iconpack.SizeL
 import ly.img.editor.core.iconpack.SizeM
@@ -13,6 +15,8 @@ import ly.img.editor.core.iconpack.IconPack as CoreIconPack
 data class FontSizeUiState(
     val designBlock: DesignBlock,
     val selectedSize: Size,
+    // The presets inside `text/minFontSize` and `text/maxFontSize`. All presets when both are 0.
+    val availableSizes: List<Size> = Size.entries,
 ) {
     enum class Size(
         val size: Float,
@@ -34,6 +38,7 @@ data class FontSizeUiState(
             return FontSizeUiState(
                 designBlock = designBlock,
                 selectedSize = Size.entries.firstOrNull { it.size == size } ?: Large,
+                availableSizes = filterFontSizePresets(Size.entries, fontSizeRange(engine)) { it.size },
             )
         }
     }

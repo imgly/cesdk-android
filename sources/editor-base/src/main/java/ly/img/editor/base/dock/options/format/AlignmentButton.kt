@@ -8,6 +8,7 @@ import ly.img.editor.core.R
 import ly.img.editor.core.ui.iconpack.FormatAlignLeftAuto
 import ly.img.editor.core.ui.iconpack.FormatAlignRightAuto
 import ly.img.editor.core.ui.iconpack.Formataligncenter
+import ly.img.editor.core.ui.iconpack.Formatalignjustify
 import ly.img.editor.core.ui.iconpack.Formatalignleft
 import ly.img.editor.core.ui.iconpack.Formatalignright
 import ly.img.editor.core.ui.iconpack.IconPack
@@ -17,31 +18,54 @@ import ly.img.editor.core.ui.iconpack.Verticalaligntop
 import ly.img.engine.HorizontalAlignment
 
 /**
- * The horizontal alignments the editor offers a button for, in display order.
+ * The horizontal alignments the editor offers a button for, in display order. The web editor uses the same order.
  *
- * This is an explicit list, not [HorizontalAlignment.entries]. The engine offers more values than
- * this sheet can draw, so a mirror would add a button with no icon and no label.
- * [HorizontalAlignment.Justify] needs an icon and a label before the sheet can offer it.
+ * This is an explicit list, not [HorizontalAlignment.entries], so a new engine value gets no button
+ * until it has an icon and a label.
  */
 val editorHorizontalAlignments: List<HorizontalAlignment> = listOf(
     HorizontalAlignment.Left,
     HorizontalAlignment.Center,
     HorizontalAlignment.Right,
+    HorizontalAlignment.Justify,
     HorizontalAlignment.Auto,
 )
+
+/**
+ * Whether the button for [alignment] accepts a tap.
+ *
+ * Text on a path is one line, so the engine draws Justify like Auto there. The button stays visible.
+ */
+internal fun isHorizontalAlignmentEnabled(
+    alignment: HorizontalAlignment,
+    isTextOnPath: Boolean,
+): Boolean = !(isTextOnPath && alignment == HorizontalAlignment.Justify)
 
 @Composable
 fun AlignmentButton(
     alignment: HorizontalAlignment,
     currentAlignment: HorizontalAlignment,
     effectiveAlignment: HorizontalAlignment? = null,
+    enabled: Boolean = true,
+    changeAlignment: (HorizontalAlignment) -> Unit,
+) = AlignmentButton(alignment, currentAlignment, effectiveAlignment, isMixed = false, enabled, changeAlignment)
+
+/** An [AlignmentButton] that is never checked when [isMixed], for text blocks that hold different alignments. */
+@Composable
+internal fun AlignmentButton(
+    alignment: HorizontalAlignment,
+    currentAlignment: HorizontalAlignment,
+    effectiveAlignment: HorizontalAlignment?,
+    isMixed: Boolean,
+    enabled: Boolean,
     changeAlignment: (HorizontalAlignment) -> Unit,
 ) {
     ToggleIconButton(
-        checked = currentAlignment == alignment,
+        checked = !isMixed && currentAlignment == alignment,
         onCheckedChange = {
             changeAlignment(alignment)
         },
+        enabled = enabled,
     ) {
         Icon(
             imageVector = when (alignment) {
@@ -55,17 +79,14 @@ fun AlignmentButton(
                         effectiveAlignment == HorizontalAlignment.Right -> IconPack.FormatAlignRightAuto
                     else -> IconPack.FormatAlignLeftAuto
                 }
-                // Placeholder. The sheet does not offer this value.
-                // This stays an explicit branch so that the next engine value breaks the build.
-                HorizontalAlignment.Justify -> IconPack.Formatalignleft
+                HorizontalAlignment.Justify -> IconPack.Formatalignjustify
             },
             contentDescription = when (alignment) {
                 HorizontalAlignment.Left -> stringResource(R.string.ly_img_editor_sheet_format_text_alignment_horizontal_option_left)
                 HorizontalAlignment.Center -> stringResource(R.string.ly_img_editor_sheet_format_text_alignment_horizontal_option_center)
                 HorizontalAlignment.Right -> stringResource(R.string.ly_img_editor_sheet_format_text_alignment_horizontal_option_right)
                 HorizontalAlignment.Auto -> stringResource(R.string.ly_img_editor_sheet_format_text_alignment_horizontal_option_auto)
-                // Placeholder, as above. It needs its own label first.
-                HorizontalAlignment.Justify -> stringResource(R.string.ly_img_editor_sheet_format_text_alignment_horizontal_option_left)
+                HorizontalAlignment.Justify -> stringResource(R.string.ly_img_editor_sheet_format_text_alignment_horizontal_option_justify)
             },
         )
     }

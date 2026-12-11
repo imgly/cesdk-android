@@ -28,15 +28,18 @@ fun FontListUi(
     fontFamily: String,
     filter: List<String>,
     onSelectFont: (FontData) -> Unit,
+    allowedTypefaces: List<String> = emptyList(),
 ) {
     var fonts by remember { mutableStateOf<List<FontData>>(emptyList()) }
     var uploadedFonts by remember { mutableStateOf<List<FontData>>(emptyList()) }
     val fontDataMapper = remember { FontDataMapper() }
     SelectableAssetListProvider(libraryCategory) { assets ->
         val (uploaded, bundled) = assets.partition { it.assetSourceType.sourceId == AssetSourceType.TypefaceUploads.sourceId }
-        uploadedFonts = uploaded.map(fontDataMapper::map)
+        // The block's allowed typefaces apply to uploads too, because the engine rejects any other typeface.
+        uploadedFonts = filterAllowedTypefaces(uploaded.map(fontDataMapper::map), allowedTypefaces) { it.typeface.name }
         // The filter names bundled asset ids, so it must not hide what the user uploaded.
-        fonts = bundled.filter { filter.isEmpty() || it.asset.id in filter }.map(fontDataMapper::map)
+        val filtered = bundled.filter { filter.isEmpty() || it.asset.id in filter }.map(fontDataMapper::map)
+        fonts = filterAllowedTypefaces(filtered, allowedTypefaces) { it.typeface.name }
     }
     FontListUi(
         fontList = fonts,

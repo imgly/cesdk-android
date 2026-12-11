@@ -363,6 +363,17 @@ interface SheetType {
     ) : SheetType
 
     /**
+     * A sheet that is used to control the highlight color of a text or caption block: the color drawn behind the selected
+     * text, or behind the whole text when no text is selected.
+     *
+     * @param style the style that should be used to display the sheet.
+     * Default value is the default [SheetStyle].
+     */
+    class TextHighlight(
+        override val style: SheetStyle = SheetStyle(),
+    ) : SheetType
+
+    /**
      * A sheet that is used to control the font of the text [designBlock].
      *
      * @param designBlock the target design block.

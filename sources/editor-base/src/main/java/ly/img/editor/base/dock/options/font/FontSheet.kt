@@ -26,6 +26,7 @@ fun FontSheet(
             libraryCategory = uiState.libraryCategory,
             fontFamily = uiState.fontFamily,
             filter = uiState.filter,
+            allowedTypefaces = uiState.allowedTypefaces,
             onSelectFont = { fontData ->
                 onEvent(Event.OnTypefaceChange(uiState.designBlock, fontData.typeface))
             },

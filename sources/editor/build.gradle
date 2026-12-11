@@ -17,8 +17,9 @@ android {
 
     sourceSets {
         // The component tests run here on the JVM, and in the smoke-tests app's androidTest on a device.
-        // src/testShared holds what the smoke-tests app's guide tests need too.
-        test.kotlin.srcDirs += ["src/componentTest/java", "src/testShared/java"]
+        // src/testShared holds what the smoke-tests app's guide tests need too. src/test/robolectricShared holds what
+        // only the JVM tests of both projects share, because the smoke-tests app's androidTest has no Robolectric.
+        test.kotlin.srcDirs += ["src/componentTest/java", "src/testShared/java", "src/test/robolectricShared/java"]
     }
 
     testOptions {

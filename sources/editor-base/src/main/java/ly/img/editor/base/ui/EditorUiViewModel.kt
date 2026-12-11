@@ -86,6 +86,8 @@ import ly.img.editor.base.dock.options.speed.SpeedBottomSheetContent
 import ly.img.editor.base.dock.options.speed.SpeedUiState
 import ly.img.editor.base.dock.options.textBackground.TextBackgroundBottomSheetContent
 import ly.img.editor.base.dock.options.textBackground.TextBackgroundUiState
+import ly.img.editor.base.dock.options.textHighlight.TextHighlightBottomSheetContent
+import ly.img.editor.base.dock.options.textHighlight.TextHighlightUiState
 import ly.img.editor.base.dock.options.textonpath.TextOnPathBottomSheetContent
 import ly.img.editor.base.dock.options.textonpath.TextOnPathUiState
 import ly.img.editor.base.dock.options.transition.TransitionBottomSheetContent
@@ -100,6 +102,8 @@ import ly.img.editor.base.engine.SOFTWARE_KEYBOARD_SUSPENDED_SETTING
 import ly.img.editor.base.engine.TEXT_EDIT_MODE
 import ly.img.editor.base.engine.TOUCH_ACTION_SCALE
 import ly.img.editor.base.engine.TRANSFORM_EDIT_MODE
+import ly.img.editor.base.engine.bringEachForward
+import ly.img.editor.base.engine.delete
 import ly.img.editor.base.engine.duplicate
 import ly.img.editor.base.engine.effectiveTextRange
 import ly.img.editor.base.engine.isCaption
@@ -107,8 +111,10 @@ import ly.img.editor.base.engine.isDeleteAllowed
 import ly.img.editor.base.engine.isDuplicateAllowed
 import ly.img.editor.base.engine.isPlaceholder
 import ly.img.editor.base.engine.resetHistory
+import ly.img.editor.base.engine.sendEachBackward
 import ly.img.editor.base.engine.separateAudio
 import ly.img.editor.base.engine.setFillType
+import ly.img.editor.base.engine.showAllPages
 import ly.img.editor.base.engine.showPage
 import ly.img.editor.base.engine.toEngineColor
 import ly.img.editor.base.engine.zoomToPage
@@ -517,7 +523,7 @@ class EditorUiViewModel(
         register<EditorEvent.Selection.Duplicate> {
             timelineState?.playerState?.pause()
             timelineState?.clampPlayheadPositionToSelectedClip()
-            getBlockForEvents()?.designBlock?.let(engine::duplicate)
+            getBlocksForEvents(Scope.LifecycleDuplicate).takeIf { it.isNotEmpty() }?.let(engine::duplicate)
         }
         register<EditorEvent.Selection.Split> {
             timelineState?.playerState?.pause()
@@ -559,28 +565,19 @@ class EditorUiViewModel(
         }
         register<EditorEvent.Selection.Delete> {
             timelineState?.playerState?.pause()
-            getBlockForEvents()?.designBlock?.let { designBlock ->
-                if (engine.block.isCaption(designBlock)) {
-                    // The domain layer destroys the caption track once it empties.
-                    CaptionsEngine(engine, ::onError).deleteCaption(designBlock)
-                } else {
-                    send(BlockEvent.OnDeleteNonSelected(designBlock))
-                }
-            }
+            timelineState?.animationPreview?.stop()
+            val (captions, others) = getBlocksForEvents(Scope.LifecycleDestroy).partition(engine.block::isCaption)
+            // The domain layer destroys the caption track once it empties.
+            captions.forEach(CaptionsEngine(engine, ::onError)::deleteCaption)
+            if (others.isNotEmpty()) engine.delete(others)
         }
         register<EditorEvent.Selection.BringForward> {
             timelineState?.playerState?.pause()
-            getBlockForEvents()?.designBlock?.let {
-                engine.block.bringForward(it)
-                engine.editor.addUndoStep()
-            }
+            if (engine.bringEachForward(getBlocksForEvents(Scope.LayerMove))) engine.editor.addUndoStep()
         }
         register<EditorEvent.Selection.SendBackward> {
             timelineState?.playerState?.pause()
-            getBlockForEvents()?.designBlock?.let {
-                engine.block.sendBackward(it)
-                engine.editor.addUndoStep()
-            }
+            if (engine.sendEachBackward(getBlocksForEvents(Scope.LayerMove))) engine.editor.addUndoStep()
         }
         register<EditorEvent.Insets.SetExtra> {
             publicState.update { state -> state.copy(extraInsets = it.insets) }
@@ -625,9 +622,9 @@ class EditorUiViewModel(
         val designBlock by lazy {
             block.designBlock
         }
-        // Opening the Fill & Stroke sheet from the EditingTextCard hands the IME slot to the
+        // Opening the Fill & Stroke or the Highlight sheet from the EditingTextCard hands the IME slot to the
         // sheet while text-edit mode stays alive.
-        if (type is SheetType.FillStroke && engine.editor.getEditMode() == TEXT_EDIT_MODE) {
+        if ((type is SheetType.FillStroke || type is SheetType.TextHighlight) && engine.editor.getEditMode() == TEXT_EDIT_MODE) {
             engine.editor.setSettingBoolean(SOFTWARE_KEYBOARD_SUSPENDED_SETTING, true)
             updateKeyboardShowing()
         }
@@ -714,6 +711,13 @@ class EditorUiViewModel(
                     FillStrokeBottomSheetContent(
                         type = type,
                         uiState = FillStrokeUiState.create(block, engine, colorPalette, fillOnly = type.fillOnly),
+                    )
+                }
+                is SheetType.TextHighlight -> {
+                    timelineState?.clampPlayheadPositionToSelectedClip()
+                    TextHighlightBottomSheetContent(
+                        type = type,
+                        uiState = TextHighlightUiState.create(designBlock, engine, colorPalette),
                     )
                 }
 
@@ -875,6 +879,15 @@ class EditorUiViewModel(
         }
     }
 
+    // A step saved in the page overview keeps every page visible, so an undo or a redo in edit mode can show them all.
+    private fun hidePagesThatAStepOfTheOverviewShows() {
+        if (viewMode !is EditorViewMode.Edit || engine.editor.getSettingBoolean(keypath = FEATURE_PAGE_CAROUSEL_ENABLED)) return
+        val pages = engine.scene.getPages()
+        if (pages.count { engine.block.isVisible(it) } > 1) {
+            engine.showPage(pageIndex.value.coerceAtMost(pages.lastIndex))
+        }
+    }
+
     private fun updateVisiblePageState() {
         // In Pages mode pageIndex follows the grid selection, not the camera.
         if (_uiState.value.pagesState != null) return
@@ -899,6 +912,12 @@ class EditorUiViewModel(
         if (event is BlockEvent.OnResetCrop) {
             isCropReset = true
         }
+        // The crop sheet of the force crop block selects the force crop preset, so a tap on another preset becomes it.
+        val forcedSheet = (bottomSheetContent.value as? CropBottomSheetContent)?.uiState?.selectedAssetKey != null
+        val tappedPreset = (event as? BlockEvent.OnReplaceCropPreset)?.wrappedAsset?.asset?.id
+        if (forcedSheet && tappedPreset != null) {
+            forceCropState = forceCropState?.copy(presetId = tappedPreset)
+        }
         eventHandler.handleEvent(event)
         // Do not fully send internal events to customer just yet. Over time we will expose more and more events.
         if (event !is Event) {
@@ -912,19 +931,27 @@ class EditorUiViewModel(
         ?.takeIf { engine.block.isValid(it) }
         ?.let { createBlock(it, engine) }
 
+    /**
+     * Every selected block that [scope] allows, for an action that applies to each of them.
+     * The buttons check the scope of the first selected block only, and the engine does not enforce scopes in its API.
+     */
+    private fun getBlocksForEvents(scope: String): List<DesignBlock> = engine.block.findAllSelected()
+        .filter { engine.block.isValid(it) && engine.block.isAllowedByScope(it, scope) }
+
     private fun requireDesignBlockForEvents(): DesignBlock = checkNotNull(getBlockForEvents()?.designBlock)
 
     /**
      * What the clipboard menu and keys may do now, by the rules of the web editor: a copy needs `lifecycle/duplicate`
-     * for each block and the role that manages pages for a page, and a cut needs `lifecycle/destroy` too.
+     * for each block and the role that manages pages for a page or a page slice, and a cut needs `lifecycle/destroy` too.
      */
     internal fun clipboardActions(): ClipboardActions {
         if (engine.editor.getEditMode() == TEXT_EDIT_MODE) return ClipboardActions.None
         val selected = engine.block.findAllSelected()
         val managesPages = engine.editor.getRole() == CREATOR_ROLE
+        val pageTypes = setOf(DesignBlockType.Page.key, DesignBlockType.PageSlice.key)
         val canCopy = selected.isNotEmpty() &&
             selected.all {
-                engine.isDuplicateAllowed(it) && (managesPages || engine.block.getType(it) != DesignBlockType.Page.key)
+                engine.isDuplicateAllowed(it) && (managesPages || engine.block.getType(it) !in pageTypes)
             }
         return ClipboardActions(
             canCopy = canCopy,
@@ -1111,6 +1138,13 @@ class EditorUiViewModel(
                         )
                     }
 
+                    is TextHighlightBottomSheetContent -> {
+                        TextHighlightBottomSheetContent(
+                            type = content.type,
+                            uiState = TextHighlightUiState.create(designBlock, engine, colorPalette),
+                        )
+                    }
+
                     is AdjustmentSheetContent -> {
                         AdjustmentSheetContent(
                             type = content.type,
@@ -1269,10 +1303,11 @@ class EditorUiViewModel(
         if (deselectAllBlocks) {
             engine.deselectAllBlocks()
         }
-        if (engine.editor.getSettingBoolean(keypath = FEATURE_PAGE_CAROUSEL_ENABLED)) {
-            zoom(forceZoomToPage = true)
-        } else {
-            engine.showPage(index)
+        when {
+            engine.editor.getSettingBoolean(keypath = FEATURE_PAGE_CAROUSEL_ENABLED) -> zoom(forceZoomToPage = true)
+            // The page overview renders a preview of each page, and a hidden page renders transparent.
+            viewMode is EditorViewMode.Pages -> engine.showAllPages()
+            else -> engine.showPage(index)
         }
     }
 
@@ -1408,7 +1443,11 @@ class EditorUiViewModel(
         val isConfigChange = !firstLoad
         firstLoad = false
         if (isConfigChange) {
-            setEditorViewMode(viewMode)
+            // A configuration change, such as a rotation, keeps the selection, otherwise the open sheet closes.
+            when (val viewMode = viewMode) {
+                is EditorViewMode.Edit -> setEditMode(viewMode, deselectAllBlocks = false)
+                else -> setEditorViewMode(viewMode)
+            }
         } else {
             observeSelectedBlock()
             observeClicked()
@@ -1868,9 +1907,11 @@ class EditorUiViewModel(
     private fun onAddPage(index: Int) {
         val currentPage = engine.scene.getCurrentPage() ?: return
         val parent = engine.block.getParent(currentPage) ?: return
+        // A spread is as wide as all its pages, so the new page takes the size of its last one, as on the web.
+        val source = engine.block.getPageSlices(currentPage).lastOrNull() ?: currentPage
         val newPage = engine.block.create(DesignBlockType.Page)
-        engine.block.setWidth(newPage, engine.block.getWidth(currentPage))
-        engine.block.setHeight(newPage, engine.block.getHeight(currentPage))
+        engine.block.setWidth(newPage, engine.block.getWidth(source))
+        engine.block.setHeight(newPage, engine.block.getHeight(source))
         engine.block.setFillType(newPage, FillType.Color)
         engine.block.insertChild(parent, newPage, index)
         engine.editor.addUndoStep()
@@ -1945,6 +1986,10 @@ class EditorUiViewModel(
             }
             setPage(populatedState.selectedPageIndex, closeSheet = false)
             it.copy(pagesState = populatedState)
+        }
+        // Entering the overview, or an undo in it, can leave pages that the edit mode hid, so show them again.
+        if (engine.editor.getSettingBoolean(keypath = FEATURE_PAGE_CAROUSEL_ENABLED).not()) {
+            engine.showAllPages()
         }
     }
 
@@ -2330,7 +2375,7 @@ class EditorUiViewModel(
     private var cursorPos = 0f
     private var lastTextCursorRange: IntRange? = null
 
-    // Dedup key for fill/stroke picker refreshes: cursor moves without a
+    // Dedup key for fill/stroke and highlight sheet refreshes: cursor moves without a
     // selection change leave the effective range unchanged, so we skip the work.
     private var lastEffectiveTextRange: IntRange? = null
 
@@ -2373,15 +2418,17 @@ class EditorUiViewModel(
                 val formatSheetNeedsRefresh = formatSheet != null &&
                     (cursorChanged || (engineListStyle != null && engineListStyle != formatSheet.uiState.listStyle))
 
-                // The fill/stroke picker's "current fill colour" mirrors the colour of
-                // the live effective range.Only refresh when that range actually changes.
-                val fillStrokePickerOpen = bottomSheetContent.value is FillStrokeBottomSheetContent
-                val effectiveRange = if (fillStrokePickerOpen && designBlock != null) {
+                // The fill/stroke picker's "current fill colour" and the highlight sheet mirror the colours of
+                // the live effective range. Only refresh when that range actually changes.
+                val rangeColorSheetOpen = bottomSheetContent.value.let {
+                    it is FillStrokeBottomSheetContent || it is TextHighlightBottomSheetContent
+                }
+                val effectiveRange = if (rangeColorSheetOpen && designBlock != null) {
                     engine.block.effectiveTextRange(designBlock)
                 } else {
                     null
                 }
-                val fillStrokeSheetNeedsRefresh = fillStrokePickerOpen &&
+                val rangeColorSheetNeedsRefresh = rangeColorSheetOpen &&
                     effectiveRange != lastEffectiveTextRange
 
                 val editingCardNeedsRefresh = isKeyboardShowing.value && designBlock != null
@@ -2389,10 +2436,10 @@ class EditorUiViewModel(
                 if (formatSheetNeedsRefresh || editingCardNeedsRefresh) {
                     lastTextCursorRange = cursorRange
                 }
-                if (fillStrokeSheetNeedsRefresh) {
+                if (rangeColorSheetNeedsRefresh) {
                     lastEffectiveTextRange = effectiveRange
                 }
-                if (formatSheetNeedsRefresh || fillStrokeSheetNeedsRefresh) {
+                if (formatSheetNeedsRefresh || rangeColorSheetNeedsRefresh) {
                     updateBottomSheetUiState()
                 }
                 if (editingCardNeedsRefresh && designBlock != null) {
@@ -2493,10 +2540,15 @@ class EditorUiViewModel(
 
     private fun observeSelectedBlock() {
         viewModelScope.launch {
-            var previousSelectedBlock: DesignBlock? = null
+            // A block selected before the scene loaded, such as by the host, is no change, so its sheet stays open.
+            isSceneLoaded.first { it }
+            var previousSelectedBlock: DesignBlock? = getBlockForEvents()?.designBlock
             engine.block.onSelectionChanged().filter { isSceneLoaded.value }.collect {
                 val block = getBlockForEvents()
-                if (previousSelectedBlock != block?.designBlock) {
+                // A block that joins or leaves a selection can change its first block, so the sheet stays open
+                // while the previous block is still selected.
+                val keepsPrevious = previousSelectedBlock?.let { it in engine.block.findAllSelected() } == true
+                if (previousSelectedBlock != block?.designBlock && !keepsPrevious) {
                     if (bottomSheetContent.value?.type is SheetType.Voiceover) {
                         val activeVoiceOverTarget = voiceOverSheetTargetBlock
                         if (block?.designBlock != null && block.designBlock != activeVoiceOverTarget) {
@@ -2523,6 +2575,8 @@ class EditorUiViewModel(
                     } else if (block == null || bottomSheetContent.value != null) {
                         send(EditorEvent.Sheet.Close(animate = false))
                     }
+                } else if (bottomSheetContent.value != null) {
+                    updateBottomSheetUiState()
                 }
                 previousSelectedBlock = block?.designBlock
             }
@@ -2564,6 +2618,7 @@ class EditorUiViewModel(
             engine.editor.onHistoryUpdatedWithKind().collect {
                 _historyChangeTrigger.emit(Unit)
                 timelineState?.onHistoryUpdated()
+                hidePagesThatAStepOfTheOverviewShows()
                 updateVisiblePageState()
                 updateBottomSheetUiState()
                 // Invalidate the page-overview thumbnail cache on every history step.
@@ -2683,6 +2738,10 @@ class EditorUiViewModel(
         }
         send(EditorEvent.Sheet.Close(animate = false))
         engine.deselectAllBlocks()
+        // The page overview shows every page, and the preview shows only the current one, as the edit mode does.
+        if (this.viewMode is EditorViewMode.Pages && engine.editor.getSettingBoolean(keypath = FEATURE_PAGE_CAROUSEL_ENABLED).not()) {
+            engine.showPage(pageIndex.value)
+        }
         _uiState.update {
             it.copy(isClippedInEditMode = engine.scene.getPages().any { page -> engine.block.isClipped(page) })
         }

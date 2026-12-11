@@ -5,7 +5,7 @@ import android.util.Base64
 /**
  * The CE.SDK block format of the system clipboard, which the web and iOS editors write and read too: an HTML flavor
  * whose empty spans carry the blocks as `block.saveToString` wrote them and the location of each resource that only
- * the copying engine can load. `bindings/wasm/js_web/src/clipboard/cesdkBlocks.ts` defines it.
+ * the copying engine can load. `packages/cesdk-core/src/engine/clipboard/cesdkBlocks.ts` defines it.
  *
  * Each carried resource travels as a `data:` URI beside the blocks. A clip passes through Binder, which holds about
  * 1 MB, so a larger copy names itself in the HTML only and carries its blocks as a block archive behind a second clip

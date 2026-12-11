@@ -1,7 +1,7 @@
 package ly.img.editor.base.dock.options.fillstroke
 
 import androidx.compose.ui.graphics.Color
-import ly.img.editor.base.engine.effectiveTextRange
+import ly.img.editor.base.engine.textStyleTarget
 import ly.img.editor.base.ui.Block
 import ly.img.editor.core.component.data.Fill
 import ly.img.editor.core.component.data.SolidFill
@@ -31,7 +31,6 @@ internal fun createFillUiState(
     val isEnabled = engine.block.isFillEnabled(designBlock)
     val fillType = engine.block.getFillType(designBlock)
     val isTextLike = block.type == BlockType.Text || block.type == BlockType.Caption
-    val supportFillTypes = !isTextLike
     val fillState = if (isTextLike && fillType == FillType.Color) {
         textRangeFill(designBlock, engine)
     } else {
@@ -40,7 +39,7 @@ internal fun createFillUiState(
     return FillUiState(
         colorPalette = colorPalette,
         isFillEnabled = isEnabled,
-        supportFillTypes = supportFillTypes,
+        supportFillTypes = true,
         fillState = fillState,
         fillType = fillType.takeIf { isEnabled },
     )
@@ -53,8 +52,8 @@ private fun textRangeFill(
     engine: Engine,
 ): Fill {
     val colors = runCatching {
-        val range = engine.block.effectiveTextRange(designBlock)
-        engine.block.getTextColors(designBlock, range.first, range.last)
+        val (target, range) = engine.block.textStyleTarget(designBlock)
+        engine.block.getTextColors(target, range.first, range.last)
             .map { it.toRGBColor(engine).toComposeColor() }
     }.getOrDefault(emptyList())
     return colors.takeIf { it.isNotEmpty() }?.let { SolidFill(it) }

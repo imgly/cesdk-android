@@ -51,7 +51,7 @@ fun FontSizeSheet(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Row {
-                    FontSizeUiState.Size.entries.forEach { size ->
+                    uiState.availableSizes.forEach { size ->
                         ToggleIconButton(
                             checked = uiState.selectedSize == size,
                             onCheckedChange = {

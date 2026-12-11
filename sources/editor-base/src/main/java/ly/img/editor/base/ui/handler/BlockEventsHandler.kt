@@ -3,8 +3,10 @@ package ly.img.editor.base.ui.handler
 import ly.img.editor.base.engine.Property
 import ly.img.editor.base.engine.PropertyValue
 import ly.img.editor.base.engine.PropertyValueType
+import ly.img.editor.base.engine.changesAny
 import ly.img.editor.base.engine.delete
 import ly.img.editor.base.engine.duplicate
+import ly.img.editor.base.engine.editedBlocks
 import ly.img.editor.base.engine.getEffectOrCreateAndAppend
 import ly.img.editor.base.engine.toEngineColor
 import ly.img.editor.base.ui.BlockEvent.OnBackward
@@ -99,14 +101,17 @@ fun EventsHandler.blockEvents(
 
     register<OnChangeFinish> { engine.editor.addUndoStep() }
 
+    fun editedBlocks() = engine.editedBlocks().ifEmpty { listOf(block) }
+
     register<OnChangeBlendMode> {
-        if (engine.block.getBlendMode(block) != it.blendMode) {
-            engine.block.setBlendMode(block, it.blendMode)
+        val blocks = editedBlocks()
+        if (changesAny(blocks.map(engine.block::getBlendMode), it.blendMode)) {
+            engine.block.setBlendMode(blocks, it.blendMode)
             engine.editor.addUndoStep()
         }
     }
 
-    register<OnChangeOpacity> { engine.block.setOpacity(block, it.opacity) }
+    register<OnChangeOpacity> { engine.block.setOpacity(editedBlocks(), it.opacity) }
 
     suspend fun changeProperty(
         designBlock: DesignBlock,

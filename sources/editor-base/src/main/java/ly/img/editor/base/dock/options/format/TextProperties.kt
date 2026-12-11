@@ -37,6 +37,43 @@ val sizeModeProperties = listOf(
     ),
 )
 
+/** How a fixed-height text frame shows the lines that do not fit. */
+enum class TextOverflowUi {
+    SHOW,
+    CLIP,
+    ELLIPSIS,
+}
+
+val textOverflowProperties = listOf(
+    PropertyOption(
+        text = PropertyText.Resource(R.string.ly_img_editor_sheet_format_text_overflow_option_show),
+        value = TextOverflowUi.SHOW,
+    ),
+    PropertyOption(
+        text = PropertyText.Resource(R.string.ly_img_editor_sheet_format_text_overflow_option_clip),
+        value = TextOverflowUi.CLIP,
+    ),
+    PropertyOption(
+        text = PropertyText.Resource(R.string.ly_img_editor_sheet_format_text_overflow_option_ellipsis),
+        value = TextOverflowUi.ELLIPSIS,
+    ),
+)
+
+internal val wrapStyleProperties = listOf(
+    PropertyOption(
+        text = PropertyText.Resource(R.string.ly_img_editor_sheet_format_text_wrap_style_option_auto),
+        value = WrapStyle.Auto,
+    ),
+    PropertyOption(
+        text = PropertyText.Resource(R.string.ly_img_editor_sheet_format_text_wrap_style_option_balance),
+        value = WrapStyle.Balance,
+    ),
+    PropertyOption(
+        text = PropertyText.Resource(R.string.ly_img_editor_sheet_format_text_wrap_style_option_pretty),
+        value = WrapStyle.Pretty,
+    ),
+)
+
 fun getSubFamilyStringResource(subFamily: String): Int = when (subFamily) {
     "Thin" -> R.string.ly_img_editor_sheet_format_text_font_subfamily_thin
     "ExtraLight" -> R.string.ly_img_editor_sheet_format_text_font_subfamily_extralight

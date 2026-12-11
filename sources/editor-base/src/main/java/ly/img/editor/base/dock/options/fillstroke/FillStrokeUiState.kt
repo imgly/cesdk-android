@@ -2,10 +2,12 @@ package ly.img.editor.base.dock.options.fillstroke
 
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
+import ly.img.editor.base.engine.editedBlocks
 import ly.img.editor.base.ui.Block
 import ly.img.editor.core.R
 import ly.img.editor.core.ui.engine.Scope
 import ly.img.editor.core.ui.engine.getFillType
+import ly.img.engine.DesignBlock
 import ly.img.engine.Engine
 import ly.img.engine.FillType
 
@@ -43,8 +45,11 @@ data class FillStrokeUiState(
             engine: Engine,
             colorPalette: List<Color>,
             fillOnly: Boolean = false,
+            editedBlocks: List<DesignBlock> = engine.editedBlocks().ifEmpty { listOf(block.designBlock) },
         ): FillStrokeUiState {
             val designBlock = block.designBlock
+            // The fill has no list edit in this sheet, so several blocks show the stroke only.
+            val isSeveral = editedBlocks.size > 1
             val fillType = engine.block.getFillType(designBlock)
             val hasSolidOrGradientFill = fillType == FillType.Color ||
                 fillType == FillType.LinearGradient ||
@@ -55,10 +60,12 @@ data class FillStrokeUiState(
             // the user would lose every colour control in configurations without a
             // stroke section.
             val isLineOrigin = engine.block.isLineOrigin(designBlock)
-            val strokeSupported = engine.block.supportsStroke(designBlock) &&
-                engine.block.isAllowedByScope(designBlock, Scope.StrokeChange)
+            val strokeSupported = editedBlocks.all {
+                engine.block.supportsStroke(it) && engine.block.isAllowedByScope(it, Scope.StrokeChange)
+            }
             val hideFillForLine = isLineOrigin && strokeSupported
-            val showFill = hasSolidOrGradientFill &&
+            val showFill = !isSeveral &&
+                hasSolidOrGradientFill &&
                 !hideFillForLine &&
                 engine.block.isAllowedByScope(designBlock, Scope.FillChange)
             val includeStroke = !fillOnly
@@ -72,7 +79,7 @@ data class FillStrokeUiState(
                 } else {
                     null
                 },
-                strokeUiState = if (showStroke) createStrokeUiState(block, engine, palette) else null,
+                strokeUiState = if (showStroke) createStrokeUiState(block, engine, palette, editedBlocks) else null,
             )
         }
     }

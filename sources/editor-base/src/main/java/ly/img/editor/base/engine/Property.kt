@@ -3,6 +3,8 @@ package ly.img.editor.base.engine
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import ly.img.editor.base.components.PropertyOption
 import ly.img.editor.core.ui.engine.toComposeColor
@@ -49,6 +51,19 @@ sealed interface PropertyText {
     ) : PropertyText {
         override val value: String
             @Composable get() = stringResource(textRes)
+    }
+
+    /** The string resource [name] when the app declares one, so that an integrator can replace [fallback]. */
+    data class Named(
+        private val name: String,
+        private val fallback: String,
+    ) : PropertyText {
+        override val value: String
+            @Composable get() {
+                val context = LocalContext.current
+                val textRes = remember(name) { context.resources.getIdentifier(name, "string", context.packageName) }
+                return if (textRes != 0) stringResource(textRes) else fallback
+            }
     }
 }
 

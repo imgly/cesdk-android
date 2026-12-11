@@ -111,8 +111,10 @@ fun EventsHandler.cropEvents(
                         } else {
                             block
                         }
-                        engine.block.setFloat(scene, "scene/pageDimensions/width", engine.block.getWidth(reference))
-                        engine.block.setFloat(scene, "scene/pageDimensions/height", engine.block.getHeight(reference))
+                        // A template gives the value to each page of a spread, so it holds the size of one page.
+                        val source = engine.block.getPageSlices(reference).firstOrNull() ?: reference
+                        engine.block.setFloat(scene, "scene/pageDimensions/width", engine.block.getWidth(source))
+                        engine.block.setFloat(scene, "scene/pageDimensions/height", engine.block.getHeight(source))
                     }
                     else -> {}
                 }
@@ -131,13 +133,19 @@ fun EventsHandler.cropEvents(
     }
 
     register<BlockEvent.OnChangePageSize> {
-        bewarePageState {
+        bewarePageState resize@{
             val width = it.width
             val height = it.height
+            val requestedPages = if (it.applyOnAllPages) engine.scene.getPages() else listOf(block)
+            val pages = requestedPages.filter { page -> engine.isResizablePage(page) }
+            if (pages.isEmpty()) return@resize
 
             val scene = engine.getScene()
-            engine.block.setFloat(scene, "scene/pageDimensions/width", width)
-            engine.block.setFloat(scene, "scene/pageDimensions/height", height)
+            // No single size describes pages whose sizes differ, so the page format stays.
+            if (width != null && height != null) {
+                engine.block.setFloat(scene, "scene/pageDimensions/width", width)
+                engine.block.setFloat(scene, "scene/pageDimensions/height", height)
+            }
             engine.scene.setDesignUnit(it.unit)
             it.fontUnit?.let { fontUnit -> engine.scene.setFontSizeUnit(fontUnit) }
             when (it.unit) {
@@ -149,14 +157,20 @@ fun EventsHandler.cropEvents(
                 }
             }
 
-            val pages = if (it.applyOnAllPages) {
-                engine.scene.getPages()
-            } else {
-                listOf(block)
-            }
-            engine.block.resizeContentAware(pages, width, height)
+            // A spread gives the size to each of its pages, and null keeps the size of each page on that side. One call
+            // for all pages, because the engine checks each page of a call before it resizes one.
+            engine.block.resizePageSlicesContentAware(pages, width, height)
 
             engine.editor.addUndoStep()
         }
     }
+}
+
+/**
+ * The engine checks every block before it resizes one, so one page that it refuses stops the resize of all pages.
+ * It refuses a page while the page or one of its page slices is transform locked. It does not check the resize scope
+ * here, so a page without that scope stays in the resize.
+ */
+private fun Engine.isResizablePage(page: DesignBlock): Boolean = (listOf(page) + block.getPageSlices(page)).none {
+    block.isTransformLocked(it)
 }

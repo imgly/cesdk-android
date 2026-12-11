@@ -28,24 +28,39 @@ data class TextBackgroundUiState(
             engine: Engine,
             colorPalette: List<Color>,
         ): TextBackgroundUiState {
+            // The background of text on a path surrounds its glyphs, not the frame. So the frame bounds neither its
+            // padding nor its corner radius there, and the engine draws at most full rounding.
+            val isOnPath = engine.block.getTextOnPath(designBlock) != null
             val frameWidth = engine.block.getFrameWidth(designBlock)
             val frameHeight = engine.block.getFrameHeight(designBlock)
-            val maxVerticalPadding = listOf(
-                engine.block.getFloat(designBlock, "backgroundColor/paddingTop"),
-                engine.block.getFloat(designBlock, "backgroundColor/paddingBottom"),
-                frameHeight,
-            ).max()
-            val maxHorizontalPadding = listOf(
-                engine.block.getFloat(designBlock, "backgroundColor/paddingLeft"),
-                engine.block.getFloat(designBlock, "backgroundColor/paddingRight"),
-                frameWidth,
-            ).max()
-            val maxCornerRadius = run {
-                if (frameWidth > frameHeight) {
-                    frameHeight / 2 + maxVerticalPadding
-                } else {
-                    frameWidth / 2 + maxHorizontalPadding
-                }.let { max(it, engine.block.getFloat(designBlock, "backgroundColor/cornerRadius")) }
+            val maxVerticalPadding = if (isOnPath) {
+                Float.POSITIVE_INFINITY
+            } else {
+                listOf(
+                    engine.block.getFloat(designBlock, "backgroundColor/paddingTop"),
+                    engine.block.getFloat(designBlock, "backgroundColor/paddingBottom"),
+                    frameHeight,
+                ).max()
+            }
+            val maxHorizontalPadding = if (isOnPath) {
+                Float.POSITIVE_INFINITY
+            } else {
+                listOf(
+                    engine.block.getFloat(designBlock, "backgroundColor/paddingLeft"),
+                    engine.block.getFloat(designBlock, "backgroundColor/paddingRight"),
+                    frameWidth,
+                ).max()
+            }
+            val maxCornerRadius = if (isOnPath) {
+                Float.POSITIVE_INFINITY
+            } else {
+                run {
+                    if (frameWidth > frameHeight) {
+                        frameHeight / 2 + maxVerticalPadding
+                    } else {
+                        frameWidth / 2 + maxHorizontalPadding
+                    }.let { max(it, engine.block.getFloat(designBlock, "backgroundColor/cornerRadius")) }
+                }
             }
             // Padding and corner radius are lengths in the scene's design unit.
             val designUnit = engine.scene.getDesignUnit()

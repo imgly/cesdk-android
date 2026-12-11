@@ -45,7 +45,7 @@ import ly.img.engine.EngineException
  * The default baseUri value used in [Editor] composable.
  */
 val defaultBaseUri: Uri by lazy {
-    "https://cdn.img.ly/packages/imgly/cesdk-android/1.88.0/assets".toUri()
+    "https://cdn.img.ly/packages/imgly/cesdk-android/1.89.0-rc.0/assets".toUri()
 }
 
 /**
@@ -122,13 +122,23 @@ fun Editor(
                     AlertDialog(
                         onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-                        title = { Text(text = stringResource(R.string.ly_img_editor_dialog_error_title)) },
-                        // Resolve the structured engine error code to authored/localized copy,
-                        // falling back to the engine's English message (see EngineErrorMessage.kt).
+                        // Only an engine error has customer-facing copy (see EngineErrorMessage.kt). Any other
+                        // message is raw developer text, so the dialog shows the generic wording instead.
+                        title = {
+                            val title = if (error is EngineException) {
+                                R.string.ly_img_editor_dialog_error_title
+                            } else {
+                                R.string.ly_img_editor_dialog_error_generic_title
+                            }
+                            Text(text = stringResource(title))
+                        },
                         text = {
                             Text(
-                                text = (error as? EngineException)?.getDisplayMessage(context)
-                                    ?: error.message ?: "",
+                                text = if (error is EngineException) {
+                                    error.getDisplayMessage(context)
+                                } else {
+                                    stringResource(R.string.ly_img_editor_error_generic)
+                                },
                             )
                         },
                         confirmButton = {
@@ -206,12 +216,14 @@ private fun EditorScope.complete(source: EditorConfiguration): EditorConfigurati
     return remember(source) {
         source.copy(
             onCreate = source.onCreate ?: {
-                // Create a scene and append an empty page
-                val scene = editorContext.engine.scene.create()
-                val page = editorContext.engine.block.create(DesignBlockType.Page)
-                editorContext.engine.block.setWidth(block = page, value = 1080F)
-                editorContext.engine.block.setHeight(block = page, value = 1080F)
-                editorContext.engine.block.appendChild(parent = scene, child = page)
+                // The engine has already loaded the saved scene when the system recreated the editor, so keep it.
+                if (editorContext.engine.scene.get() == null) {
+                    val scene = editorContext.engine.scene.create()
+                    val page = editorContext.engine.block.create(DesignBlockType.Page)
+                    editorContext.engine.block.setWidth(block = page, value = 1080F)
+                    editorContext.engine.block.setHeight(block = page, value = 1080F)
+                    editorContext.engine.block.appendChild(parent = scene, child = page)
+                }
             },
             onLoaded = source.onLoaded ?: {},
             onExport = source.onExport ?: {

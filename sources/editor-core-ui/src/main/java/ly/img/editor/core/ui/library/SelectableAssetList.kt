@@ -126,24 +126,24 @@ fun CustomAssetList(
     var isInitialPositionSettled by remember(libraryCategory) {
         mutableStateOf(false)
     }
-    val list = remember(uiState.value.sectionItems, groupFilter) {
-        uiState.value.sectionItems.mapNotNull { section ->
+    val list = remember(uiState.value.sectionItems, groupFilter, libraryCategory) {
+        uiState.value.sectionItems.flatMap { section ->
             if (section is LibrarySectionItem.Content) {
                 val list = if (groupFilter != null) {
                     section.wrappedAssets.filter { it.asset.groups?.contains(groupFilter) == true }
                 } else {
                     section.wrappedAssets
                 }
-                if (list.isNotEmpty()) {
-                    GroupItems(
-                        assetType = section.assetType,
-                        assets = list,
-                    )
+                // The Filters section loads flat, for the reason at AppearanceLibraryCategory.Filters, so its
+                // groups come from the assets' groups here, in the order each group first shows.
+                val groups = if (libraryCategory == AppearanceLibraryCategory.Filters) {
+                    list.groupBy { it.asset.groups }.values
                 } else {
-                    null
+                    listOf(list)
                 }
+                groups.filter { it.isNotEmpty() }.map { GroupItems(assetType = section.assetType, assets = it) }
             } else {
-                null
+                emptyList()
             }
         }
     }
@@ -183,8 +183,10 @@ fun CustomAssetList(
             centerSelectedItem(index = 0, animate = true)
             return@LaunchedEffect
         }
-        var sectionStartIndex = 2 // "None" element + first section spacer
-        list.forEach { section ->
+        // Counts the items as the LazyRow below emits them: the None item, then a spacer before each group.
+        var sectionStartIndex = if (hasNoneItem) 1 else 0
+        list.forEachIndexed { index, section ->
+            if (addSeparator && (hasNoneItem || index != 0)) sectionStartIndex++
             val assetIndex = section.assets.indexOfFirst { wrappedAsset ->
                 selectionKey(wrappedAsset) == selection
             }
@@ -192,7 +194,7 @@ fun CustomAssetList(
                 centerSelectedItem(index = sectionStartIndex + assetIndex, animate = true)
                 return@LaunchedEffect
             }
-            sectionStartIndex += section.assets.size + 1
+            sectionStartIndex += section.assets.size
         }
         centerSelectedItem(index = sectionStartIndex, animate = true)
     }

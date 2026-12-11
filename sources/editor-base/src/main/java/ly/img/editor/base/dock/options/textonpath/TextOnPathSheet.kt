@@ -33,6 +33,7 @@ import ly.img.editor.base.dock.BottomSheetContent
 import ly.img.editor.base.dock.options.format.AlignmentButton
 import ly.img.editor.base.dock.options.format.VerticalAlignment
 import ly.img.editor.base.dock.options.format.editorHorizontalAlignments
+import ly.img.editor.base.dock.options.format.isHorizontalAlignmentEnabled
 import ly.img.editor.base.ui.BlockEvent
 import ly.img.editor.core.R
 import ly.img.editor.core.event.EditorEvent
@@ -55,7 +56,7 @@ fun TextOnPathSheet(
     val selectedCurve = remember(uiState.curves) {
         uiState.curves.firstOrNull { !it.isNone && it.asset.active }
     }
-    var screenState by remember { mutableStateOf<ScreenState>(ScreenState.Main) }
+    var screenState by remember(uiState.hasArtwork) { mutableStateOf<ScreenState>(ScreenState.Main) }
     LaunchedEffect(uiState.hasPath) {
         if (!uiState.hasPath && screenState !is ScreenState.Main) {
             // Close the adjustments page when the path is removed.
@@ -71,24 +72,28 @@ fun TextOnPathSheet(
                     title = stringResource(id = R.string.ly_img_editor_sheet_text_on_path_title),
                     onClose = { onEvent(EditorEvent.Sheet.Close(animate = true)) },
                 )
-                SimpleSelectableAssetList(
-                    modifier = Modifier,
-                    listState = listState,
-                    listId = "curves",
-                    assets = uiState.curves,
-                    selectedIcon = { if (it.isNone) null else IconPack.Filteradjustments },
-                    onAssetSelected = {
-                        BlockEvent.OnSelectTextOnPath(
-                            asset = it.asset.takeUnless { _ -> it.isNone },
-                        ).let(onEvent)
-                    },
-                    onAssetReselected = {
-                        if (!it.isNone) {
-                            screenState = ScreenState.PropertiesPage
-                        }
-                    },
-                    onAssetLongClick = {},
-                )
+                if (uiState.hasArtwork) {
+                    TextOnPathAdjustments(uiState = uiState, onEvent = onEvent)
+                } else {
+                    SimpleSelectableAssetList(
+                        modifier = Modifier,
+                        listState = listState,
+                        listId = "curves",
+                        assets = uiState.curves,
+                        selectedIcon = { if (it.isNone) null else IconPack.Filteradjustments },
+                        onAssetSelected = {
+                            BlockEvent.OnSelectTextOnPath(
+                                asset = it.asset.takeUnless { _ -> it.isNone },
+                            ).let(onEvent)
+                        },
+                        onAssetReselected = {
+                            if (!it.isNone) {
+                                screenState = ScreenState.PropertiesPage
+                            }
+                        },
+                        onAssetLongClick = {},
+                    )
+                }
             }
             screenState is ScreenState.PropertiesPage && uiState.hasPath -> {
                 TextOnPathPropertiesPage(
@@ -125,7 +130,7 @@ private fun TextOnPathPropertiesPage(
 }
 
 @Composable
-private fun TextOnPathAdjustments(
+internal fun TextOnPathAdjustments(
     uiState: TextOnPathUiState,
     onEvent: (EditorEvent) -> Unit,
 ) {
@@ -135,21 +140,24 @@ private fun TextOnPathAdjustments(
         Card(
             colors = UiDefaults.cardColors,
         ) {
-            LabeledButtonRow(
-                label = stringResource(R.string.ly_img_editor_sheet_text_on_path_label_alignment),
-            ) {
-                editorHorizontalAlignments.forEach {
-                    AlignmentButton(
-                        alignment = it,
-                        currentAlignment = uiState.horizontalAlignment,
-                        effectiveAlignment = uiState.effectiveHorizontalAlignment,
-                        changeAlignment = { alignment ->
-                            onEvent(BlockEvent.OnChangeHorizontalAlignment(alignment))
-                        },
-                    )
+            if (!uiState.hasTextDesign) {
+                LabeledButtonRow(
+                    label = stringResource(R.string.ly_img_editor_sheet_text_on_path_label_alignment),
+                ) {
+                    editorHorizontalAlignments.forEach {
+                        AlignmentButton(
+                            alignment = it,
+                            currentAlignment = uiState.horizontalAlignment,
+                            effectiveAlignment = uiState.effectiveHorizontalAlignment,
+                            enabled = isHorizontalAlignmentEnabled(it, isTextOnPath = true),
+                            changeAlignment = { alignment ->
+                                onEvent(BlockEvent.OnChangeHorizontalAlignment(alignment))
+                            },
+                        )
+                    }
                 }
+                Divider(Modifier.padding(horizontal = 16.dp))
             }
-            Divider(Modifier.padding(horizontal = 16.dp))
             LabeledButtonRow(
                 label = stringResource(R.string.ly_img_editor_sheet_text_on_path_label_path_position),
             ) {

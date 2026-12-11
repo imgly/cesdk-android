@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The block format that the web and iOS editors share. `bindings/wasm/js_web/src/clipboard/cesdkBlocks.test.ts` reads
+ * The block format that the web and iOS editors share. `packages/cesdk-core/src/engine/clipboard/cesdkBlocks.test.ts` reads
  * [MOBILE_COPY] with the web parser, and the iOS `ClipboardTests.swift` writes the same HTML.
  */
 class ClipboardBlocksTest {

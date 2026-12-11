@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import ly.img.editor.base.engine.DesignBlockWithProperties
 import ly.img.editor.base.engine.EffectGroup
 import ly.img.editor.base.engine.combineWithValues
+import ly.img.editor.base.engine.customShaderParameterProperties
 import ly.img.editor.base.engine.getGroup
 import ly.img.editor.base.engine.getProperties
 import ly.img.editor.core.R
@@ -65,13 +66,17 @@ data class EffectUiState(
             isFilter: Boolean,
         ): Pair<DesignBlock, EffectType>? {
             val neededGroup = if (isFilter) EffectGroup.Filter else EffectGroup.FxEffect
-            engine.block.getEffects(designBlock).forEach { effect ->
-                val effectType = EffectType.getOrNull(engine.block.getType(effect))
-                if (effectType != null && effectType.getGroup() == neededGroup) {
-                    return effect to effectType
-                }
+            val effects = engine.block.getEffects(designBlock).mapNotNull { effect ->
+                EffectType.getOrNull(engine.block.getType(effect))?.let { effect to it }
             }
-            return null
+            effects.firstOrNull { (_, type) -> type.getGroup() == neededGroup }?.let { return it }
+            // A custom shader is a group of its own, so an FX effect that the user picks does not replace it. Its
+            // parameters show when the block has no FX effect and the source lists an asset for it.
+            return effects
+                .takeUnless { isFilter }
+                ?.firstOrNull { (effect, type) ->
+                    type == EffectType.CustomShader && engine.customShaderParameterProperties(effect).isNotEmpty()
+                }
         }
 
         private fun getEffectUri(
@@ -126,7 +131,11 @@ data class EffectUiState(
                     DesignBlockWithProperties(
                         designBlock = effect,
                         objectType = effectType,
-                        properties = effectType.getProperties().combineWithValues(engine, effect),
+                        properties = if (effectType == EffectType.CustomShader) {
+                            engine.customShaderParameterProperties(effect)
+                        } else {
+                            effectType.getProperties()
+                        }.combineWithValues(engine, effect),
                     )
                 }
             }

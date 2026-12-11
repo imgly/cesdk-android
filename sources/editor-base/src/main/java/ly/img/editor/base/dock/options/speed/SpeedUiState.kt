@@ -40,5 +40,5 @@ data class SpeedUiState(
     }
 }
 
-private const val MAX_AUDIO_SPEED = 3f
+private const val MAX_AUDIO_SPEED = 10f
 private const val MAX_VIDEO_SPEED = 10f

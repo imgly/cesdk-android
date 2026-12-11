@@ -83,6 +83,13 @@ open class AssetSourceType(
         }
 
         /**
+         * Text Design presets.
+         */
+        val TextDesigns by lazy {
+            AssetSourceType(sourceId = "ly.img.text.designs")
+        }
+
+        /**
          * Curved text presets, used by the text-on-path picker.
          */
         val TextCurves by lazy {

@@ -221,6 +221,9 @@ internal class EditorClipboard(
                 engine.block.loadFromArchive(Uri.fromFile(copyToCache(archive, "zip")))
             }
         }
+        // Read before the selection clears.
+        var pageSliceAnchor = lastSelectedPageSlice(page)
+        var pageAnchor = page
         engine.block.findAllSelected().forEach { engine.block.setSelected(it, false) }
         val managesPages = engine.editor.getRole() == CREATOR_ROLE
         val pasteCount = session?.let {
@@ -228,10 +231,25 @@ internal class EditorClipboard(
             it.pasteCount
         } ?: 0
         for (block in loaded) {
-            val isPage = engine.block.getType(block) == DesignBlockType.Page.key
+            val type = engine.block.getType(block)
+            val isPageSlice = type == DesignBlockType.PageSlice.key
+            val isPage = type == DesignBlockType.Page.key
             // A copy from another editor passed no check of this editor's role.
-            if (isPage && !managesPages) {
+            if ((isPage || isPageSlice) && !managesPages) {
                 engine.block.destroy(block)
+                continue
+            }
+            if (isPageSlice) {
+                // The engine refuses a page it cannot place, such as one with locked content, so only that page is
+                // dropped, as on the web.
+                val placed = try {
+                    placePageSlice(block, pageAnchor, pageSliceAnchor)
+                } catch (exception: EngineException) {
+                    if (engine.block.isValid(block)) engine.block.destroy(block)
+                    continue
+                }
+                if (placed == block) pageSliceAnchor = placed else pageAnchor = placed
+                engine.block.setSelected(placed, true)
                 continue
             }
             // A copied page cannot nest inside a page, so it goes into the parent of the current one.
@@ -244,6 +262,43 @@ internal class EditorClipboard(
         }
         engine.editor.addUndoStep()
         return true
+    }
+
+    /** The selected page slice of [page], or the one that holds selected content, that comes last on the page. */
+    private fun lastSelectedPageSlice(page: DesignBlock): DesignBlock? {
+        val children = engine.block.getChildren(page)
+        return engine.block.findAllSelected()
+            .mapNotNull { if (engine.block.getType(it) == DesignBlockType.PageSlice.key) it else engine.block.getOwningPageSlice(it) }
+            .filter { it in children }
+            .maxByOrNull { children.indexOf(it) }
+    }
+
+    /**
+     * Places a pasted page slice as the web editor does, so no paste makes a spread. On a spread [page] it joins after
+     * [anchor], or at the end. Beside a page without page slices, it becomes a page right after it.
+     * @return the page slice, or the page that it became.
+     */
+    private fun placePageSlice(
+        pageSlice: DesignBlock,
+        page: DesignBlock,
+        anchor: DesignBlock?,
+    ): DesignBlock {
+        val block = engine.block
+        if (block.getPageSlices(page).isNotEmpty()) {
+            val children = block.getChildren(page)
+            block.insertChild(page, pageSlice, anchor?.let { children.indexOf(it) + 1 } ?: children.size)
+            return pageSlice
+        }
+        val parent = checkNotNull(block.getParent(page)) { "The page is not in a scene." }
+        // The engine makes a page of a page slice only when it leaves a page, so a temporary page holds it.
+        val holder = block.create(DesignBlockType.Page)
+        block.insertChild(parent, holder, block.getChildren(parent).indexOf(page) + 1)
+        try {
+            block.appendChild(holder, pageSlice)
+            return block.movePageSliceOutOfPage(pageSlice, engine.scene.getPages().indexOf(holder))
+        } finally {
+            block.destroy(holder)
+        }
     }
 
     private fun offset(
@@ -312,7 +367,15 @@ internal class EditorClipboard(
         val text = engine.block.create(DesignBlockType.Text)
         try {
             if (html.isNotEmpty()) {
-                typeface?.let { engine.block.setTypeface(text, it) }
+                typeface?.let {
+                    engine.block.setTypeface(text, it)
+                    // The engine converts a CSS line height with the font's metrics, so it keeps 1 until the font loads.
+                    try {
+                        engine.block.forceLoadResources(listOf(text))
+                    } catch (_: EngineException) {
+                        // A font that fails to load leaves that line height, and the paste goes on.
+                    }
+                }
                 try {
                     engine.block.replaceTextWithHTML(text, html)
                 } catch (exception: EngineException) {
@@ -327,13 +390,14 @@ internal class EditorClipboard(
             } else {
                 engine.block.replaceText(text, plain)
             }
+            engine.block.setWidthMode(text, SizeMode.AUTO)
+            engine.block.setHeightMode(text, SizeMode.AUTO)
+            // The page can go while the font loads, and then the append throws.
+            engine.block.appendChild(page, text)
         } catch (exception: Exception) {
             engine.block.destroy(text)
             throw exception
         }
-        engine.block.setWidthMode(text, SizeMode.AUTO)
-        engine.block.setHeightMode(text, SizeMode.AUTO)
-        engine.block.appendChild(page, text)
         // A long line wraps instead of running past the page.
         val maxWidth = engine.block.getFrameWidth(page) * MAX_WIDTH_OF_PAGE
         if (engine.block.getFrameWidth(text) > maxWidth) {

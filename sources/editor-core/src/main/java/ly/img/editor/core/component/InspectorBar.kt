@@ -233,7 +233,10 @@ data class InspectorBar<Scope : InspectorBar.Scope>(
 
     @Composable
     private fun Scope.Items(items: List<EditorComponent<*>>) {
+        // The scope changes with the selection, so this reads the selection again for each new one.
+        val severalBlockTypes = editorContext.engine.severalSelectedBlockTypes()
         items.forEach {
+            if (severalBlockTypes != null && !isShownForSeveralBlocks(it.id, severalBlockTypes)) return@forEach
             itemDecoration {
                 EditorComponent(component = it)
             }

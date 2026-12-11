@@ -5,17 +5,21 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ly.img.editor.base.dock.options.adjustment.AdjustmentOptionsSheet
 import ly.img.editor.base.dock.options.adjustment.AdjustmentUiState
 import ly.img.editor.base.dock.options.format.FormatOptionsSheet
 import ly.img.editor.base.dock.options.format.FormatUiState
 import ly.img.editor.base.dock.options.format.SizeModeUi
+import ly.img.editor.base.dock.options.format.TextOverflowUi
 import ly.img.editor.base.dock.options.format.VerticalAlignment
 import ly.img.editor.base.dock.options.layer.LayerOptionsSheet
 import ly.img.editor.base.dock.options.layer.LayerUiState
@@ -105,6 +109,49 @@ class NumericControlsSheetsTest {
         assertEquals(listOf(BlockEvent.OnChangeAutomaticFontSize(true)), events.filterIsInstance<BlockEvent.OnChangeAutomaticFontSize>())
     }
 
+    /** The engine refuses automatic font size on a frame of a text chain, as the web editor's Font Size shows. */
+    @Test
+    fun aFrameOfATextChainHasNoAutoFontSize() {
+        compose.setContent { FormatOptionsSheet(uiState = formatUiState(fontSize = 16f, isInTextChain = true), onEvent = {}) }
+
+        compose.onNodeWithText("Auto").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Font Size").assert(isStepper).assert(hasState("16 pt"))
+    }
+
+    /** The engine refuses Auto height before a next frame, so the menu offers only Fixed Size. */
+    @Test
+    fun aFrameWithANextFrameOffersOnlyFixedSize() {
+        compose.setContent { FormatOptionsSheet(uiState = formatUiState(fontSize = 16f, hasNextTextBlock = true), onEvent = {}) }
+
+        compose.onNodeWithText("Frame Behavior").performScrollTo().performClick()
+
+        compose.onAllNodesWithText("Fixed Size").assertCountEquals(2)
+        compose.onNodeWithText("Auto Size").assertDoesNotExist()
+        compose.onNodeWithText("Auto Height").assertDoesNotExist()
+    }
+
+    /** The engine refuses clipping off before a next frame, so the Overflow menu offers no Show. */
+    @Test
+    fun overflowOffersNoShowBeforeANextFrame() {
+        compose.setContent {
+            FormatOptionsSheet(
+                uiState = formatUiState(
+                    fontSize = 16f,
+                    hasOverflowOption = true,
+                    overflow = TextOverflowUi.CLIP,
+                    hasNextTextBlock = true,
+                ),
+                onEvent = {},
+            )
+        }
+
+        compose.onNodeWithText("Overflow").performScrollTo().performClick()
+
+        compose.onAllNodesWithText("Clip").assertCountEquals(2)
+        compose.onNodeWithText("Ellipsis").assertExists()
+        compose.onNodeWithText("Show").assertDoesNotExist()
+    }
+
     @Test
     fun starPointsIsAStepperAndInnerDiameterReadsNoFalsePercentage() {
         compose.setContent {
@@ -186,6 +233,10 @@ class NumericControlsSheetsTest {
     private fun formatUiState(
         fontSize: Float,
         isAutomaticFontSizeEnabled: Boolean = false,
+        isInTextChain: Boolean = false,
+        hasNextTextBlock: Boolean = false,
+        hasOverflowOption: Boolean = false,
+        overflow: TextOverflowUi = TextOverflowUi.SHOW,
     ) = FormatUiState(
         libraryCategory = LibraryCategory.Text,
         fontFamily = "Roboto",
@@ -208,8 +259,8 @@ class NumericControlsSheetsTest {
         letterSpacing = 0f,
         paragraphSpacing = 0f,
         lineHeight = 1f,
-        isClipped = false,
-        hasClippingOption = false,
+        overflow = overflow,
+        hasOverflowOption = hasOverflowOption,
         isTextOnPath = false,
         sizeMode = SizeModeUi.ABSOLUTE,
         isArrangeResizeAllowed = true,
@@ -218,5 +269,9 @@ class NumericControlsSheetsTest {
         isSubFamilyMixed = false,
         isCaption = false,
         isAutomaticFontSizeEnabled = isAutomaticFontSizeEnabled,
+        isInTextChain = isInTextChain,
+        hasNextTextBlock = hasNextTextBlock,
+        fontSizeRange = 6f..Float.POSITIVE_INFINITY,
+        allowedTypefaces = emptyList(),
     )
 }

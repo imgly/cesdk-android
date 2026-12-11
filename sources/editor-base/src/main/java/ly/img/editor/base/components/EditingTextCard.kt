@@ -32,9 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -108,6 +111,9 @@ private fun FormattingRow(
             TextListStyleButton(uiState, onEvent)
             TextScriptStyleButton(uiState, onEvent)
             SoftHyphenButton(onEvent)
+            if (uiState.canHighlight) {
+                TextHighlightButton(uiState.highlightColors, onEvent)
+            }
         }
 
         // Scrim that fades the scrolling row into the surface colour just
@@ -251,6 +257,19 @@ private fun TextFormatToggles(
 private fun editingTextCardToggleColors() = IconButtonDefaults.iconToggleButtonColors(
     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
+
+@Composable
+private fun TextHighlightButton(
+    highlightColors: List<Color>,
+    onEvent: (EditorEvent) -> Unit,
+) {
+    val label = stringResource(R.string.ly_img_editor_edit_text_button_highlight)
+    ColorButton(
+        colors = highlightColors,
+        modifier = Modifier.semantics { contentDescription = label },
+        onClick = { onEvent(EditorEvent.Sheet.Open(SheetType.TextHighlight())) },
+    )
+}
 
 @Composable
 private fun TextCaseButton(

@@ -1,5 +1,6 @@
 package ly.img.editor.base.engine
 
+import androidx.annotation.StringRes
 import ly.img.editor.core.R
 import ly.img.engine.EffectType
 
@@ -55,6 +56,8 @@ fun EffectType.getGroup() = when (this) {
     EffectType.Bulge,
     EffectType.WaveWarp,
     EffectType.DisplacementMap,
+    EffectType.HSPSelectiveAdjustments,
+    EffectType.BlackAndWhiteColorMixer,
     ->
         EffectGroup.FxEffect
 
@@ -577,6 +580,14 @@ fun EffectType.getProperties() = when (this) {
             ),
         ),
     )
+    EffectType.HSPSelectiveAdjustments -> hspRangeProperties(
+        "hue" to R.string.ly_img_editor_sheet_effect_label_hsp_range_hue,
+        "saturation" to R.string.ly_img_editor_sheet_effect_label_hsp_range_saturation,
+        "perceivedBrightness" to R.string.ly_img_editor_sheet_effect_label_hsp_range_brightness,
+    )
+    EffectType.BlackAndWhiteColorMixer -> hspRangeProperties(
+        "perceivedBrightness" to R.string.ly_img_editor_sheet_effect_label_hsp_range_brightness,
+    )
     EffectType.Sharpie -> emptyList()
     EffectType.CustomShader -> emptyList()
     // The editor has no controls for the Lottie color, wipe, stroke and distortion effects yet.
@@ -596,4 +607,36 @@ fun EffectType.getProperties() = when (this) {
     EffectType.WaveWarp,
     EffectType.DisplacementMap,
     -> emptyList()
+}
+
+/** The engine's eight hue ranges, in the order of its values, and the centre hue of each in degrees. */
+enum class HSPRange(
+    val hue: Float,
+    @StringRes val label: Int,
+) {
+    Red(0F, R.string.ly_img_editor_sheet_effect_label_hsp_range_red),
+    Orange(30F, R.string.ly_img_editor_sheet_effect_label_hsp_range_orange),
+    Yellow(60F, R.string.ly_img_editor_sheet_effect_label_hsp_range_yellow),
+    Green(120F, R.string.ly_img_editor_sheet_effect_label_hsp_range_green),
+    Aqua(180F, R.string.ly_img_editor_sheet_effect_label_hsp_range_aqua),
+    Blue(240F, R.string.ly_img_editor_sheet_effect_label_hsp_range_blue),
+    Purple(270F, R.string.ly_img_editor_sheet_effect_label_hsp_range_purple),
+    Magenta(300F, R.string.ly_img_editor_sheet_effect_label_hsp_range_magenta),
+}
+
+/** True for the effects whose values are one slider per [HSPRange] for each value name, such as `hueRed`. */
+fun EffectType.hasHSPRanges() = this == EffectType.HSPSelectiveAdjustments || this == EffectType.BlackAndWhiteColorMixer
+
+private fun EffectType.hspRangeProperties(vararg prefix: Pair<String, Int>) = HSPRange.entries.flatMap { range ->
+    prefix.map { (name, title) ->
+        Property(
+            key = "$key/$name${range.name}",
+            title = PropertyText.Resource(title),
+            valueType = PropertyValueType.Float(
+                range = -1F..1F,
+                step = 0.01F,
+            ),
+            controlKind = PropertyControlKind.Slider(detents = listOf(0F)),
+        )
+    }
 }

@@ -11,8 +11,8 @@ import ly.img.engine.EngineException
  * [args][EngineException.args], and falling back to the engine's English [message][Throwable.message]
  * when no copy is authored — so a surface never shows a blank or a raw code.
  *
- * Cast a thrown error with `as? EngineException` first; for other throwables keep your own fallback,
- * e.g. `(error as? EngineException)?.getDisplayMessage(context) ?: error.message`.
+ * Cast a thrown error with `as? EngineException` first. Other throwables carry no customer-facing copy,
+ * so show generic wording for them, never their raw message.
  *
  * The catalog id `SCENE.NOT_VALID` maps to `ly_img_engine_error_scene_not_valid`.
  */

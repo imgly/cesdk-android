@@ -27,12 +27,14 @@ import ly.img.editor.base.engine.PropertyAndValue
 import ly.img.editor.base.engine.PropertyControlKind
 import ly.img.editor.base.engine.PropertyValue
 import ly.img.editor.base.engine.PropertyValueType
+import ly.img.editor.base.engine.hasHSPRanges
 import ly.img.editor.base.ui.BlockEvent
 import ly.img.editor.compose.material3.Card
 import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.ui.UiDefaults
 import ly.img.editor.core.ui.sheetScrollableContentModifier
 import ly.img.engine.DesignBlock
+import ly.img.engine.EffectType
 import kotlin.math.roundToInt
 
 @Composable
@@ -44,6 +46,13 @@ fun PropertiesBlock(
     Column(
         Modifier.sheetScrollableContentModifier(),
     ) {
+        if ((designBlockWithProperties.objectType as? EffectType)?.hasHSPRanges() == true) {
+            HSPRangeProperties(
+                designBlockWithProperties = designBlockWithProperties,
+                onEvent = onEvent,
+            )
+            return@Column
+        }
         designBlockWithProperties.properties.forEach {
             when (it.property.valueType) {
                 is PropertyValueType.Int -> IntProperty(

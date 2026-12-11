@@ -18,6 +18,7 @@ import ly.img.engine.EngineErrorCode
 import ly.img.engine.EngineException
 import ly.img.engine.FillType
 import ly.img.engine.GradientColorStop
+import ly.img.engine.GrayColor
 import ly.img.engine.RGBAColor
 import ly.img.engine.SpotColor
 
@@ -127,6 +128,7 @@ fun RGBAColor.toComposeColor(): Color = Color(
 /**
  * An extension function for converting any [Engine] color into an Engine RGBA color.
  * While the CMYK profile loads, or when it cannot load, a CMYK color converts by the formula that the canvas draws with.
+ * While the Gray profile loads, a Gray color converts to its tinted gray.
  * IMPORTANT! When modifying this function also modify similar function in InspectorBarExt.kt.
  *
  * @return the converted color.
@@ -140,21 +142,26 @@ fun ly.img.engine.Color.toRGBColor(engine: Engine): RGBAColor = this as? RGBACol
 
 /**
  * Converts a CMYK color, or a spot color with only a CMYK approximation, to sRGB by the formula that the canvas draws
- * with while the CMYK profile loads or after it failed to load.
+ * with while the CMYK profile loads or after it failed to load. A Gray color draws its tinted gray as sRGB while the
+ * Gray profile loads.
  * IMPORTANT! When modifying this function also modify similar function in InspectorBarExt.kt.
  */
 private fun ly.img.engine.Color.toUnmanagedRGBColor(engine: Engine): RGBAColor {
+    if (this is GrayColor) {
+        val gray = 1F - (1F - gray.coerceIn(0F, 1F)) * tint.coerceIn(0F, 1F)
+        return ly.img.engine.Color.fromRGBA(r = gray, g = gray, b = gray)
+    }
     val (cmyk, tint) = when (this) {
         is CMYKColor -> this to tint
         is SpotColor -> engine.editor.getSpotColorCMYK(name) to tint
-        else -> error("Only a CMYK or a spot color needs the CMYK profile, got $this")
+        else -> error("Only a CMYK, a spot or a Gray color needs a color profile, got $this")
     }
     val ink = { component: Float -> component.coerceIn(0F, 1F) * tint.coerceIn(0F, 1F) }
     val key = 1F - ink(cmyk.k)
     return ly.img.engine.Color.fromRGBA(r = (1F - ink(cmyk.c)) * key, g = (1F - ink(cmyk.m)) * key, b = (1F - ink(cmyk.y)) * key)
 }
 
-// The codes of a conversion that fails only because the CMYK profile is loading or failed to load.
+// The codes of a conversion that fails only because the CMYK or Gray profile is loading or failed to load.
 private val CMYK_PROFILE_ERRORS = setOf(EngineErrorCode.COLOR_PROFILE_NOT_LOADED, EngineErrorCode.COLOR_PROFILE_MISSING)
 
 /**
@@ -247,8 +254,8 @@ private fun Engine.getGradientFill(fill: DesignBlock): GradientFill? {
 
 /**
  * An extension function that tells whether a fill block can paint the stroke of [designBlock], through
- * [BlockApi.setStrokeFill]. Only graphics and pages qualify: the engine refuses a stroke fill on text and captions, and
- * a line paints its own fill on its stroke.
+ * [BlockApi.setStrokeFill]. Graphics, pages and text qualify: the engine refuses a stroke fill on captions, and a line
+ * paints its own fill on its stroke.
  * IMPORTANT! When modifying this function also modify similar function in InspectorBarExt.kt.
  *
  * @param designBlock the design block that is being queried.
@@ -257,7 +264,7 @@ private fun Engine.getGradientFill(fill: DesignBlock): GradientFill? {
 fun BlockApi.canPaintStrokeWithFill(designBlock: DesignBlock): Boolean {
     if (!supportsStroke(designBlock) || isLineOrigin(designBlock)) return false
     val type = DesignBlockType.getOrNull(getType(designBlock))
-    return type == DesignBlockType.Graphic || type == DesignBlockType.Page
+    return type == DesignBlockType.Graphic || type == DesignBlockType.Page || type == DesignBlockType.Text
 }
 
 /**

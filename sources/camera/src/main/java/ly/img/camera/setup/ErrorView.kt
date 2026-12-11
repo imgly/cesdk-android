@@ -11,10 +11,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ly.img.camera.core.R
+import ly.img.editor.core.getDisplayMessage
 import ly.img.editor.core.ui.iconpack.IconPack
 import ly.img.editor.core.ui.iconpack.Warning
 import ly.img.engine.EngineException
@@ -33,7 +35,7 @@ internal fun ErrorView(
             modifier = Modifier.size(64.dp),
         )
         Spacer(modifier = Modifier.height(24.dp))
-        val errorMessage = if (error is EngineException) error.message else null
+        val errorMessage = (error as? EngineException)?.getDisplayMessage(LocalContext.current)?.ifEmpty { null }
         Text(
             text = errorMessage ?: stringResource(R.string.ly_img_camera_error_title),
             style = MaterialTheme.typography.bodyLarge,

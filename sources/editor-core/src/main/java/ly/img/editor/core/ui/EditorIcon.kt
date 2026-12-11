@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ly.img.editor.core.R
@@ -199,7 +201,7 @@ internal fun FillButton(
         modifier = modifier
             .size(buttonSize)
             .ifTrue(onClick != null) { clip(if (noStroke) RoundedCornerShape(30) else CircleShape) }
-            .ifTrue(onClick != null) { clickable { onClick?.invoke() } },
+            .ifTrue(onClick != null) { clickable { onClick?.invoke() }.semantics { this.selected = selected } },
         onDraw = {
             val contrastStrokeWidthPx = 1.dp.toPx()
             val selectionStrokeWidthPx = selectionStrokeWidth.toPx()

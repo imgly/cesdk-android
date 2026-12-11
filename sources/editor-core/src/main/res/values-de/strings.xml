@@ -24,6 +24,7 @@
     <string name="ly_img_editor_asset_label_grow">Wachsen</string>
     <string name="ly_img_editor_asset_label_jump_loop">Springen</string>
     <string name="ly_img_editor_asset_label_ken_burns">Ken Burns</string>
+    <string name="ly_img_editor_asset_label_line_wipe">Linien-Wischen</string>
     <string name="ly_img_editor_asset_label_merge_text">Verschmelzen</string>
     <string name="ly_img_editor_asset_label_none">Keine</string>
     <string name="ly_img_editor_asset_label_pan">Schwenken</string>
@@ -31,12 +32,14 @@
     <string name="ly_img_editor_asset_label_pulsating_loop">Pulsieren</string>
     <string name="ly_img_editor_asset_label_push">Schieben</string>
     <string name="ly_img_editor_asset_label_scale_loop">Skalieren</string>
+    <string name="ly_img_editor_asset_label_scratch">Kratzer</string>
     <string name="ly_img_editor_asset_label_slide">Schieben</string>
     <string name="ly_img_editor_asset_label_spin">Drehen</string>
     <string name="ly_img_editor_asset_label_spin_loop">Drehen</string>
     <string name="ly_img_editor_asset_label_splice">Schneiden</string>
     <string name="ly_img_editor_asset_label_spread_text">Ausbreiten</string>
     <string name="ly_img_editor_asset_label_squeeze_loop">Quetschen</string>
+    <string name="ly_img_editor_asset_label_stack">Stapel</string>
     <string name="ly_img_editor_asset_label_sway_loop">Schwanken</string>
     <string name="ly_img_editor_asset_label_two_stripes">Zwei Streifen</string>
     <string name="ly_img_editor_asset_label_typewriter_text">Schreibmaschine</string>
@@ -90,6 +93,7 @@
     <string name="ly_img_editor_asset_library_section_shapes">Formen</string>
     <string name="ly_img_editor_asset_library_section_sketches">Skizzen</string>
     <string name="ly_img_editor_asset_library_section_text">Text</string>
+    <string name="ly_img_editor_asset_library_section_text_designs">Textdesigns</string>
     <string name="ly_img_editor_asset_library_section_text_style_presets">Textstilvorlagen</string>
     <string name="ly_img_editor_asset_library_section_text_style_presets_curves">Gebogener Text</string>
     <string name="ly_img_editor_asset_library_section_text_style_presets_default">Standard</string>
@@ -134,6 +138,7 @@
     <string name="ly_img_editor_dialog_close_confirm_text">Alle Änderungen gehen unwiderruflich verloren.</string>
     <string name="ly_img_editor_dialog_close_confirm_title">Sind Sie sicher, dass Sie beenden möchten?</string>
     <string name="ly_img_editor_dialog_error_confirm_text">Schließen</string>
+    <string name="ly_img_editor_dialog_error_generic_title">Fehler</string>
     <string name="ly_img_editor_dialog_error_title">Engine-Fehler</string>
     <string name="ly_img_editor_dialog_export_cancel_button_confirm">Export abbrechen</string>
     <string name="ly_img_editor_dialog_export_cancel_button_dismiss">Fortsetzen</string>
@@ -204,6 +209,7 @@
     <string name="ly_img_editor_dock_button_text">Text</string>
     <string name="ly_img_editor_dock_button_voiceover">Voiceover</string>
     <string name="ly_img_editor_edit_text_button_bold">Fett</string>
+    <string name="ly_img_editor_edit_text_button_highlight">Hervorheben</string>
     <string name="ly_img_editor_edit_text_button_insert_soft_hyphen">Weiches Trennzeichen einfügen</string>
     <string name="ly_img_editor_edit_text_button_italic">Kursiv</string>
     <string name="ly_img_editor_edit_text_button_strikethrough">Durchgestrichen</string>
@@ -223,6 +229,7 @@
     <string name="ly_img_editor_edit_text_script_style_option_superscript">Hochgestellt</string>
     <string name="ly_img_editor_edit_text_title">Text bearbeiten</string>
     <string name="ly_img_editor_error_activity_not_found">Keine App verfügbar, um diese Aktion auszuführen.</string>
+    <string name="ly_img_editor_error_generic">Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.</string>
     <string name="ly_img_editor_inspector_bar_button_adjustments">Farbkorrektur</string>
     <string name="ly_img_editor_inspector_bar_button_animations">Animationen</string>
     <string name="ly_img_editor_inspector_bar_button_blur">Weichzeichner</string>
@@ -243,6 +250,7 @@
     <string name="ly_img_editor_inspector_bar_button_layer">Ebene</string>
     <string name="ly_img_editor_inspector_bar_button_move_as_clip">Als Clip</string>
     <string name="ly_img_editor_inspector_bar_button_move_as_overlay">Als Überlagerung</string>
+    <string name="ly_img_editor_inspector_bar_button_new_text_variation">Neue Variante</string>
     <string name="ly_img_editor_inspector_bar_button_reorder">Neu anordnen</string>
     <string name="ly_img_editor_inspector_bar_button_replace">Ersetzen</string>
     <string name="ly_img_editor_inspector_bar_button_select_group">Gruppe auswählen</string>
@@ -251,6 +259,7 @@
     <string name="ly_img_editor_inspector_bar_button_split">Teilen</string>
     <string name="ly_img_editor_inspector_bar_button_stroke">Kontur</string>
     <string name="ly_img_editor_inspector_bar_button_text_background">Hintergrund</string>
+    <string name="ly_img_editor_inspector_bar_button_text_highlight">Hervorhebung</string>
     <string name="ly_img_editor_inspector_bar_button_text_on_path">Text auf Pfad</string>
     <string name="ly_img_editor_inspector_bar_button_text_styles">Vorlagen</string>
     <string name="ly_img_editor_inspector_bar_button_transition">Übergang</string>
@@ -392,6 +401,7 @@
     <string name="ly_img_editor_sheet_crop_fill_mode_option_cover">Füllen</string>
     <string name="ly_img_editor_sheet_crop_fill_mode_option_crop">Zuschneiden</string>
     <string name="ly_img_editor_sheet_crop_fill_mode_option_fit">Einpassen</string>
+    <string name="ly_img_editor_sheet_crop_label_mixed">Gemischt</string>
     <string name="ly_img_editor_sheet_crop_label_straighten">Begradigen</string>
     <string name="ly_img_editor_sheet_crop_title">Zuschneiden</string>
     <string name="ly_img_editor_sheet_effect_label_cross_cut_horizontal_cuts">Horizontale Schnitte</string>
@@ -411,6 +421,19 @@
     <string name="ly_img_editor_sheet_effect_label_green_screen_spill">Überfüllung</string>
     <string name="ly_img_editor_sheet_effect_label_half_tone_angle">Winkel des Musters</string>
     <string name="ly_img_editor_sheet_effect_label_half_tone_scale">Größe des Musters</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range">Farbbereich</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_aqua">Aqua</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_blue">Blau</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_brightness">Helligkeit</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_green">Grün</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_hue">Farbton</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_magenta">Magenta</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_orange">Orange</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_purple">Lila</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_red">Rot</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_reset">Bereich zurücksetzen</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_saturation">Sättigung</string>
+    <string name="ly_img_editor_sheet_effect_label_hsp_range_yellow">Gelb</string>
     <string name="ly_img_editor_sheet_effect_label_linocut_scale">Größe des Musters</string>
     <string name="ly_img_editor_sheet_effect_label_liquid_intensity">Intensität</string>
     <string name="ly_img_editor_sheet_effect_label_liquid_scale">Skalierung</string>
@@ -515,7 +538,8 @@
     <string name="ly_img_editor_sheet_format_text_label_font_size">Schriftgröße</string>
     <string name="ly_img_editor_sheet_format_text_label_font_size_auto">Auto</string>
     <string name="ly_img_editor_sheet_format_text_label_frame_behaviour">Textrahmen</string>
-    <string name="ly_img_editor_sheet_format_text_label_frame_clipping">Kappen</string>
+    <string name="ly_img_editor_sheet_format_text_label_frame_clipping">Überlauf</string>
+    <string name="ly_img_editor_sheet_format_text_label_horizontal_scale">Horizontale Skalierung</string>
     <string name="ly_img_editor_sheet_format_text_label_hyphenation">Silbentrennung</string>
     <string name="ly_img_editor_sheet_format_text_label_language">Sprache</string>
     <string name="ly_img_editor_sheet_format_text_label_letter_case">Groß-/Kleinschreibung</string>
@@ -524,6 +548,8 @@
     <string name="ly_img_editor_sheet_format_text_label_list_style">Listenstil</string>
     <string name="ly_img_editor_sheet_format_text_label_paragraph_spacing">Absatzabstand</string>
     <string name="ly_img_editor_sheet_format_text_label_script_style">Hoch-/Tiefstellung</string>
+    <string name="ly_img_editor_sheet_format_text_label_wrap_style">Zeilenumbruch</string>
+    <string name="ly_img_editor_sheet_format_text_label_writing_mode">Textrichtung</string>
     <string name="ly_img_editor_sheet_format_text_letter_case_option_lowercase">alles klein</string>
     <string name="ly_img_editor_sheet_format_text_letter_case_option_none">Wie geschrieben</string>
     <string name="ly_img_editor_sheet_format_text_letter_case_option_title_case">Großschreibung</string>
@@ -531,10 +557,19 @@
     <string name="ly_img_editor_sheet_format_text_list_style_option_none">Keine</string>
     <string name="ly_img_editor_sheet_format_text_list_style_option_ordered">Geordnet</string>
     <string name="ly_img_editor_sheet_format_text_list_style_option_unordered">Ungeordnet</string>
+    <string name="ly_img_editor_sheet_format_text_overflow_option_clip">Abschneiden</string>
+    <string name="ly_img_editor_sheet_format_text_overflow_option_ellipsis">Auslassungspunkte</string>
+    <string name="ly_img_editor_sheet_format_text_overflow_option_show">Anzeigen</string>
     <string name="ly_img_editor_sheet_format_text_script_style_option_normal">Normal</string>
     <string name="ly_img_editor_sheet_format_text_script_style_option_subscript">Tiefgestellt</string>
     <string name="ly_img_editor_sheet_format_text_script_style_option_superscript">Hochgestellt</string>
     <string name="ly_img_editor_sheet_format_text_title">Format</string>
+    <string name="ly_img_editor_sheet_format_text_wrap_style_option_auto">Standard</string>
+    <string name="ly_img_editor_sheet_format_text_wrap_style_option_balance">Ausgeglichen</string>
+    <string name="ly_img_editor_sheet_format_text_wrap_style_option_pretty">Kein einzelnes letztes Wort</string>
+    <string name="ly_img_editor_sheet_format_text_writing_mode_option_horizontal">Horizontal</string>
+    <string name="ly_img_editor_sheet_format_text_writing_mode_option_vertical_left_to_right">Vertikal, von links nach rechts</string>
+    <string name="ly_img_editor_sheet_format_text_writing_mode_option_vertical_right_to_left">Vertikal, von rechts nach links</string>
     <string name="ly_img_editor_sheet_layer_blend_mode_option_color">Farbe</string>
     <string name="ly_img_editor_sheet_layer_blend_mode_option_color_burn">Farbig nachbelichten</string>
     <string name="ly_img_editor_sheet_layer_blend_mode_option_color_dodge">Farbig abwedeln</string>
@@ -569,6 +604,7 @@
     <string name="ly_img_editor_sheet_layer_button_send_backward">Schrittweise rückwärts</string>
     <string name="ly_img_editor_sheet_layer_button_send_to_back">In den Hintergrund</string>
     <string name="ly_img_editor_sheet_layer_label_blend_mode">Überblendmodus</string>
+    <string name="ly_img_editor_sheet_layer_label_mixed">Gemischt</string>
     <string name="ly_img_editor_sheet_layer_label_opacity">Deckkraft</string>
     <string name="ly_img_editor_sheet_layer_title">Ebene</string>
     <string name="ly_img_editor_sheet_reorder_label_info">Drücken und halten zum Neu anordnen</string>
@@ -585,6 +621,8 @@
     <string name="ly_img_editor_sheet_text_background_label_round_corners">Ecken abrunden</string>
     <string name="ly_img_editor_sheet_text_background_label_vertical_padding">Vertikaler Abstand</string>
     <string name="ly_img_editor_sheet_text_background_title">Hintergrund</string>
+    <string name="ly_img_editor_sheet_text_highlight_color_picker_title">Hervorhebungsfarbe</string>
+    <string name="ly_img_editor_sheet_text_highlight_title">Hervorhebung</string>
     <string name="ly_img_editor_sheet_text_on_path_direction_option_forward">Vorwärts</string>
     <string name="ly_img_editor_sheet_text_on_path_direction_option_reversed">Umgekehrt</string>
     <string name="ly_img_editor_sheet_text_on_path_label_alignment">Ausrichtung</string>
@@ -635,6 +673,8 @@
     <string name="ly_img_editor_timeline_add_clip_option_camera">Kamera</string>
     <string name="ly_img_editor_timeline_add_clip_option_gallery">Galerie</string>
     <string name="ly_img_editor_timeline_add_clip_option_library">Bibliothek</string>
+    <string name="ly_img_editor_timeline_add_clip_option_video_project">Videoprojekt</string>
+    <string name="ly_img_editor_timeline_add_clip_option_video_project_description">Gespeichertes Projekt am Abspielkopf einfügen</string>
     <string name="ly_img_editor_timeline_button_add_audio">Audio hinzufügen</string>
     <string name="ly_img_editor_timeline_button_add_clip">Clip hinzufügen</string>
     <string name="ly_img_editor_timeline_button_add_transition">Übergang hinzufügen</string>

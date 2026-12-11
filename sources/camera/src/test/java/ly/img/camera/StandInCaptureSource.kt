@@ -4,16 +4,20 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import ly.img.camera.record.CaptureSource
 import ly.img.camera.record.CaptureSource.RecordingStatus
+import java.awt.image.BufferedImage
 import java.io.File
+import javax.imageio.ImageIO
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Records in place of the device camera, which the JVM does not have. The test reports how long the clip has run with
  * [record], as CameraX does while it records. A stop ends the clip on the main looper with a copy of the test video,
- * because CameraX also finishes a clip after the stop returns.
+ * because CameraX also finishes a clip after the stop returns. A photo is a small black JPEG.
  */
 internal class StandInCaptureSource(
     private val filesDir: File,
@@ -76,11 +80,42 @@ internal class StandInCaptureSource(
         onStatus = null
     }
 
+    /**
+     * The photos that the camera took, in the order it took them.
+     */
+    val photos = mutableListOf<File>()
+
+    /**
+     * The number of shots that the camera fired, failed ones included.
+     */
+    var shots = 0
+        private set
+
+    /**
+     * Makes the next [capturePhoto] fail as CameraX fails a shot, with no file.
+     */
+    var failNextPhoto = false
+
+    /**
+     * Writes a real JPEG, so the file and its bytes can be checked after the session.
+     */
     override suspend fun capturePhoto(
         context: Context,
         targetRotation: Int,
         mirrored: Boolean,
-    ): Uri = error("No camera test takes a photo yet.")
+    ): Uri {
+        shots++
+        if (failNextPhoto) {
+            failNextPhoto = false
+            throw ImageCaptureException(ImageCapture.ERROR_CAPTURE_FAILED, "The stand-in failed the shot.", null)
+        }
+        val file = File(filesDir, "stand-in-photo-${photos.size}.jpg")
+        check(ImageIO.write(BufferedImage(PHOTO_SIZE, PHOTO_SIZE, BufferedImage.TYPE_INT_RGB), "jpg", file)) {
+            "The JVM has no JPEG writer."
+        }
+        photos += file
+        return Uri.fromFile(file)
+    }
 
     private fun newFile(extension: String) = File(filesDir, "stand-in-${files.size}.$extension")
 
@@ -91,5 +126,6 @@ internal class StandInCaptureSource(
         const val TEST_VIDEO = "UBQ_CAMERA_TEST_VIDEO"
 
         private val STATUS_INTERVAL = 100.milliseconds
+        private const val PHOTO_SIZE = 16
     }
 }

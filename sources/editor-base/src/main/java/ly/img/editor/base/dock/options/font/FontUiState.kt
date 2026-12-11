@@ -10,6 +10,8 @@ data class FontUiState(
     val libraryCategory: LibraryCategory,
     val fontFamily: String,
     val filter: List<String>,
+    // The typeface names the block accepts. Empty allows every typeface.
+    val allowedTypefaces: List<String> = emptyList(),
 ) {
     companion object {
         fun create(
@@ -30,6 +32,7 @@ data class FontUiState(
                     "ly.img.typeface.roboto",
                     "ly.img.typeface.parisienne",
                 ),
+                allowedTypefaces = runCatching { engine.block.getTextAllowedTypefaces(designBlock) }.getOrDefault(emptyList()),
             )
         }
     }

@@ -2,9 +2,12 @@ package ly.img.editor.base.components
 
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
-import ly.img.editor.base.engine.effectiveTextRange
+import ly.img.editor.base.engine.TextPathLayout
 import ly.img.editor.base.engine.isCaption
 import ly.img.editor.base.engine.resolveTextListStyle
+import ly.img.editor.base.engine.textPathLayout
+import ly.img.editor.base.engine.textStyleTarget
+import ly.img.editor.core.ui.engine.Scope
 import ly.img.editor.core.ui.engine.toComposeColor
 import ly.img.editor.core.ui.engine.toRGBColor
 import ly.img.engine.DesignBlock
@@ -39,6 +42,9 @@ sealed interface EditingTextCardUiState {
         // The first script style in the queried range, for the same reason as [casing].
         val scriptStyle: ScriptStyle,
         val textColors: List<Color>,
+        // The highlight colors in the queried range, or none unless every character has its highlight on.
+        val highlightColors: List<Color>,
+        val canHighlight: Boolean,
     ) : EditingTextCardUiState
 }
 
@@ -54,28 +60,36 @@ internal fun createEditingTextCardUiState(
     if (engine.block.isCaption(designBlock)) return EditingTextCardUiState.Disabled
     val typeface = runCatching { engine.block.getTypeface(designBlock) }.getOrNull()
 
-    val range = engine.block.effectiveTextRange(designBlock)
+    val (target, range) = engine.block.textStyleTarget(designBlock)
     val from = range.first
     val to = range.last
 
     val textColors = runCatching {
-        engine.block.getTextColors(designBlock, from, to).map { it.toRGBColor(engine).toComposeColor() }
+        engine.block.getTextColors(target, from, to).map { it.toRGBColor(engine).toComposeColor() }
     }.getOrDefault(emptyList()).ifEmpty { listOf(Color.Black) }
 
+    val highlightColors = runCatching {
+        if (engine.block.getTextBackgroundColorEnabled(target, from, to) == listOf(true)) {
+            engine.block.getTextBackgroundColors(target, from, to).map { it.toRGBColor(engine).toComposeColor() }
+        } else {
+            emptyList()
+        }
+    }.getOrDefault(emptyList())
+
     val weights = runCatching {
-        engine.block.getTextFontWeights(designBlock, from, to)
+        engine.block.getTextFontWeights(target, from, to)
     }.getOrDefault(emptyList())
     val styles = runCatching {
-        engine.block.getTextFontStyles(designBlock, from, to)
+        engine.block.getTextFontStyles(target, from, to)
     }.getOrDefault(emptyList())
     val decorations = runCatching {
-        engine.block.getTextDecorations(designBlock, from, to)
+        engine.block.getTextDecorations(target, from, to)
     }.getOrDefault(emptyList())
     val cases = runCatching {
-        engine.block.getTextCases(designBlock, from, to)
+        engine.block.getTextCases(target, from, to)
     }.getOrDefault(emptyList())
     val scriptStyles = runCatching {
-        engine.block.getTextScriptStyles(designBlock, from, to)
+        engine.block.getTextScriptStyles(target, from, to)
     }.getOrDefault(emptyList())
 
     return EditingTextCardUiState.Formatting(
@@ -87,16 +101,18 @@ internal fun createEditingTextCardUiState(
             decorations.all { it.lines.contains(TextDecorationLine.STRIKETHROUGH) },
         canToggleBold = typeface != null &&
             runCatching {
-                engine.block.canToggleBoldFont(designBlock, from, to)
+                engine.block.canToggleBoldFont(target, from, to)
             }.getOrDefault(false),
         canToggleItalic = typeface != null &&
             runCatching {
-                engine.block.canToggleItalicFont(designBlock, from, to)
+                engine.block.canToggleItalicFont(target, from, to)
             }.getOrDefault(false),
         listStyle = engine.block.resolveTextListStyle(designBlock),
-        isTextOnPath = runCatching { engine.block.getTextOnPath(designBlock) }.getOrNull() != null,
+        isTextOnPath = engine.block.textPathLayout(designBlock) != TextPathLayout.None,
         casing = cases.firstOrNull() ?: TextCase.NORMAL,
         scriptStyle = scriptStyles.firstOrNull() ?: ScriptStyle.NORMAL,
         textColors = textColors,
+        highlightColors = highlightColors,
+        canHighlight = runCatching { engine.block.isAllowedByScope(designBlock, Scope.FillChange) }.getOrDefault(false),
     )
 }
