@@ -62,6 +62,7 @@ import ly.img.editor.core.iconpack.Transition
 import ly.img.editor.core.iconpack.Typeface
 import ly.img.editor.core.iconpack.VoiceoverAdd
 import ly.img.editor.core.iconpack.VolumeHigh
+import ly.img.editor.core.library.AssetType
 import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.library.LibraryContent
 import ly.img.editor.core.library.data.AssetSourceType
@@ -1003,9 +1004,10 @@ private fun Engine.getFillStrokeButtonIcon(designBlock: DesignBlock): EditorIcon
         showStroke = showStroke,
         // A text block can carry several colours across its runs; surface them all as a
         // multi-colour SolidFill so the swatch stacks them, matching the inline text swatch.
+        // A gradient fill paints over the runs, so a text with one shows the gradient.
         fill = when {
             !fillEnabled -> null
-            isTextLike ->
+            isTextLike && block.getFillType(designBlock) == FillType.Color ->
                 runCatching { block.getTextColors(designBlock).map { it.toComposeColor(this) } }
                     .getOrNull()
                     ?.takeIf { it.isNotEmpty() }
@@ -1522,42 +1524,36 @@ val InspectorBar.Button.Id.textPresets by unsafeLazy {
 }
 
 /**
- * The sections of the text style presets sheet. Text Combinations are excluded, as they are a group (a different block
- * type). The engine refuses a text path on a text chain frame, so a chain frame gets no Text Designs and no curved text.
+ * A combination inserts a group instead of restyling the selected block. Linked frames cannot accept a path.
  */
-internal fun textPresetsSections(inTextChain: Boolean): List<LibraryContent.Section> = listOfNotNull(
-    LibraryContent.plainTextFlatSection,
-    LibraryContent.textStylesSection,
-    LibraryContent.textDesignsSection.takeUnless { inTextChain },
-    LibraryContent.curvedTextSection.takeUnless { inTextChain },
-)
-
-/**
- * Whether the text style presets sheet has a registered source to show. A text chain frame shows no Text Designs and no
- * curved text, so those sources alone do not count for it.
- */
-internal fun hasTextPresetSources(
+internal fun textPresetsSections(
     registered: Collection<String>,
     inTextChain: Boolean,
-): Boolean = AssetSourceType.TextPlain.sourceId in registered ||
-    AssetSourceType.TextStyles.sourceId in registered ||
-    (!inTextChain && AssetSourceType.TextDesigns.sourceId in registered) ||
-    (!inTextChain && AssetSourceType.TextCurves.sourceId in registered)
+): List<LibraryContent.Section> = LibraryContent.Text.sections.filter { section ->
+    section.assetType == AssetType.TextStylePreset &&
+        (!inTextChain || section == LibraryContent.plainTextFlatSection || section == LibraryContent.textStylesSection) &&
+        section.sourceTypes.all { it.sourceId in registered }
+}
 
-private fun textPresetsCategory(inTextChain: Boolean) = LibraryCategory(
+private fun InspectorBar.ItemScope.availableTextPresets() = textPresetsSections(
+    registered = editorContext.engine.asset.findAllSources(),
+    inTextChain = editorContext.engine.block.getLinkedTextBlocks(editorContext.selection.designBlock).size > 1,
+)
+
+private fun textPresetsCategory(sections: List<LibraryContent.Section>) = LibraryCategory(
     tabTitleRes = R.string.ly_img_editor_inspector_bar_button_text_styles,
     tabSelectedIcon = IconPack.TextPresets,
     tabUnselectedIcon = IconPack.TextPresets,
     content = LibraryContent.Sections(
         titleRes = R.string.ly_img_editor_inspector_bar_button_text_styles,
-        sections = textPresetsSections(inTextChain),
+        sections = sections,
     ),
 )
 
 /**
  * A composable helper function that creates and remembers an [Button] that opens the text style
  * presets library sheet via [EditorEvent.Sheet.Open]. Selected preset is applied to the currently
- * selected text block via the engine asset replace path.
+ * selected text block via the engine asset replace path. Unlinked blocks also show registered Text Designs.
  * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
  * Check [ly.img.editor.core.configuration.EditorConfiguration.Companion.remember] for more details on this pattern.
  *
@@ -1572,25 +1568,22 @@ fun InspectorBar.Button.rememberTextPresets(builder: InspectorBar.ButtonBuilder.
             remember(this) {
                 editorContext.selection.type == DesignBlockType.Text &&
                     editorContext.engine.block.isAllowedByScope(editorContext.selection.designBlock, "text/character") &&
-                    hasTextPresetSources(
-                        registered = editorContext.engine.asset.findAllSources(),
-                        inTextChain = editorContext.engine.block.getLinkedTextBlocks(editorContext.selection.designBlock).size > 1,
-                    )
+                    availableTextPresets().isNotEmpty()
             }
         }
         vectorIcon = { IconPack.TextPresets }
         textString = { stringResource(R.string.ly_img_editor_inspector_bar_button_text_styles) }
         onClick = {
-            val inTextChain = editorContext.engine.block.getLinkedTextBlocks(editorContext.selection.designBlock).size > 1
-            val category = textPresetsCategory(inTextChain)
-            editorContext.eventHandler.send(EditorEvent.Sheet.Open(SheetType.LibraryReplace(libraryCategory = category)))
+            val sections = availableTextPresets()
+            if (sections.isNotEmpty()) {
+                val category = textPresetsCategory(sections)
+                editorContext.eventHandler.send(EditorEvent.Sheet.Open(SheetType.LibraryReplace(libraryCategory = category)))
+            }
         }
         builder()
     }
 
-private const val TEXT_DESIGN_PRESET = "text/designPreset"
 private const val TEXT_DESIGN_SEED = "text/designSeed"
-private const val TEXT_DESIGN_FIXED_ROWS = "cesdk/textDesign/fixedRows"
 
 @OptIn(UnstableEngineApi::class)
 private fun BlockApi.canGenerateTextVariation(designBlock: DesignBlock): Boolean = isValid(designBlock) &&
@@ -1599,12 +1592,11 @@ private fun BlockApi.canGenerateTextVariation(designBlock: DesignBlock): Boolean
     isAllowedByScope(designBlock, "layer/resize") &&
     !isTransformLocked(designBlock) &&
     findLockingVariableBinding(designBlock, BlockEdit.RESIZE_HEIGHT) == null &&
-    !hasMetadata(designBlock, TEXT_DESIGN_FIXED_ROWS) &&
+    runCatching { getBoolean(designBlock, "text/designHasVariations") }.getOrDefault(false) &&
     !referencesAnyVariables(designBlock) &&
     getVariableBinding(designBlock, "text/fontSize") == null &&
     getVariableBinding(designBlock, "text/typeface") == null &&
-    getVariableBinding(designBlock, TEXT_DESIGN_SEED) == null &&
-    runCatching { getString(designBlock, TEXT_DESIGN_PRESET).isNotEmpty() }.getOrDefault(false)
+    getVariableBinding(designBlock, TEXT_DESIGN_SEED) == null
 
 /**
  * The id of the inspector bar button returned by [InspectorBar.Button.rememberNewTextVariation].

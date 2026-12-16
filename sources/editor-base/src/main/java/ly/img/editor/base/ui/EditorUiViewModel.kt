@@ -136,6 +136,7 @@ import ly.img.editor.base.ui.handler.timelineEvents
 import ly.img.editor.base.ui.handler.volumeEvents
 import ly.img.editor.core.EditorContext
 import ly.img.editor.core.EditorScope
+import ly.img.editor.core.ExportFormat
 import ly.img.editor.core.R
 import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.component.TimelineOwner
@@ -150,8 +151,10 @@ import ly.img.editor.core.iconpack.LibraryElements
 import ly.img.editor.core.iconpack.LibraryElementsOutline
 import ly.img.editor.core.library.LibraryCategory
 import ly.img.editor.core.library.data.AssetSourceType
+import ly.img.editor.core.library.data.RegisteredImageGetContent
 import ly.img.editor.core.library.data.SystemGalleryPermission
 import ly.img.editor.core.library.data.UploadAssetSourceType
+import ly.img.editor.core.library.data.registeredImageMimeTypes
 import ly.img.editor.core.sheet.SheetState
 import ly.img.editor.core.sheet.SheetType
 import ly.img.editor.core.sheet.SheetValue
@@ -446,7 +449,7 @@ class EditorUiViewModel(
         register<EditorEvent.CloseEditor> { sendSingleEvent(SingleEvent.Exit(it.throwable)) }
         register<EditorEvent.Navigation.ToNextPage> { setPage(pageIndex.value + 1) }
         register<EditorEvent.Navigation.ToPreviousPage> { setPage(pageIndex.value - 1) }
-        register<EditorEvent.Export.Start> { exportScene() }
+        register<EditorEvent.Export.Start> { exportScene(it.format) }
         register<EditorEvent.Export.Cancel> { exportJob?.cancel() }
         @Suppress("DEPRECATION")
         register<EditorEvent.CancelExport> { exportJob?.cancel() }
@@ -1572,7 +1575,10 @@ class EditorUiViewModel(
         designBlock: DesignBlock?,
         addToBackgroundTrack: Boolean,
     ) {
-        EditorEvent.LaunchContract(ActivityResultContracts.GetContent(), mimeType) { uri ->
+        EditorEvent.LaunchContract(
+            RegisteredImageGetContent(engine.editor.registeredImageMimeTypes()),
+            mimeType,
+        ) { uri ->
             uri?.let {
                 val event = designBlock?.let {
                     LibraryEvent.OnReplaceUri(
@@ -2773,8 +2779,9 @@ class EditorUiViewModel(
 
     private var exportJob: Job? = null
 
-    private fun exportScene() {
+    private fun exportScene(format: ExportFormat?) {
         if (isExporting.compareAndSet(expect = false, update = true)) {
+            publicState.update { it.copy(exportFormat = format) }
             timelineState?.playerState?.pause()
             viewModelScope.launch {
                 exportJob = launch {

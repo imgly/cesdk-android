@@ -105,10 +105,8 @@ data class LibraryCategory(
                     }
 
                     text.apply {
-                        // A single "Text" row whose preview mixes all of the text sources (plain,
-                        // styles, combinations, curved). "See all" opens the full text category with
-                        // its per-type sections. Thumbnails are used in the preview, so any non-text
-                        // asset type works here.
+                        // Mix the registered text sources in one row. "See all" opens the full
+                        // text category with its per-type sections.
                         LibraryContent.Section(
                             titleRes = R.string.ly_img_editor_asset_library_section_text,
                             sourceTypes = content.sourceTypes,

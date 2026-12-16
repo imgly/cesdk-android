@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
 import ly.img.camera.core.Capture
 import ly.img.editor.core.EditorScope
+import ly.img.editor.core.ExportFormat
 import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.component.data.ForceCropConfiguration
 import ly.img.editor.core.library.data.UploadAssetSourceType
@@ -170,8 +171,13 @@ interface EditorEvent {
     class Export {
         /**
          * An event for starting an export process. This event triggers the [ly.img.editor.EngineConfiguration.onExport] callback.
+         *
+         * @param format the format chosen in the list of [ly.img.editor.core.component.rememberExport], or `null` for the
+         * export of the `onExport` callback's own format. `onExport` reads it from [ly.img.editor.core.state.EditorState.exportFormat].
          */
-        class Start : EditorEvent
+        class Start(
+            val format: ExportFormat? = null,
+        ) : EditorEvent
 
         /**
          * An event for canceling the export job if it is running.

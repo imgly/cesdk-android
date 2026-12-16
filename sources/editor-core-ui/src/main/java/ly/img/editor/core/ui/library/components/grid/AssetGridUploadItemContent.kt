@@ -2,7 +2,6 @@ package ly.img.editor.core.ui.library.components.grid
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +39,7 @@ internal fun AssetGridUploadItemContent(
     onUriPick: (UploadAssetSourceType, Uri) -> Unit,
 ) {
     val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
+        contract = rememberUploadGetContent(),
     ) { uri: Uri? ->
         uri?.let { onUriPick(uploadAssetSource, it) }
     }

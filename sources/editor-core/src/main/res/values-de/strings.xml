@@ -76,6 +76,7 @@
     <string name="ly_img_editor_asset_library_section_audio_uploads">Uploads</string>
     <string name="ly_img_editor_asset_library_section_craft">Bastel</string>
     <string name="ly_img_editor_asset_library_section_curve_text">Gebogener Text</string>
+    <string name="ly_img_editor_asset_library_section_custom_text_designs">Eigene Textdesigns</string>
     <string name="ly_img_editor_asset_library_section_doodle">Doodle</string>
     <string name="ly_img_editor_asset_library_section_emoji">Emoji</string>
     <string name="ly_img_editor_asset_library_section_emoticons">Emoticon</string>

@@ -181,7 +181,7 @@ internal fun AssetGrid(
                         button = if (!isSystemGallery && assetSource is UploadAssetSourceType) {
                             {
                                 val launcher = rememberLauncherForActivityResult(
-                                    contract = ActivityResultContracts.GetContent(),
+                                    contract = rememberUploadGetContent(),
                                 ) { uri: Uri? ->
                                     uri?.let { onUriPick(assetSource, it) }
                                 }

@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ly.img.editor.core.ExportFormat
 import ly.img.editor.core.R
 import ly.img.editor.core.UnstableEditorApi
 import ly.img.editor.core.component.data.Insets
@@ -209,6 +210,42 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
     )
 
     /**
+     * The format of the running export that the user chose in the list of
+     * [ly.img.editor.core.component.rememberExport], or [default] when the export started otherwise.
+     *
+     * @param default the format to export when the user chose none.
+     * @return the format to export.
+     */
+    fun exportFormat(default: ExportFormat): ExportFormat = editorContext.state.value.exportFormat ?: default
+
+    /**
+     * A helper function that exports the [block] in an image or PDF [format], such as the
+     * [ly.img.editor.core.state.EditorState.exportFormat] that the user chose in the list of
+     * [ly.img.editor.core.component.rememberExport].
+     *
+     * @param block the design block that should be exported.
+     * @param format the format to export to.
+     * @param preExport the block that should be run right before export on the background engine.
+     * @return the exported content as [ByteBuffer].
+     */
+    suspend fun export(
+        `_`: Nothing = nothing,
+        block: DesignBlock = requireNotNull(editorContext.engine.scene.get()),
+        format: ExportFormat,
+        preExport: suspend Engine.() -> Unit = {
+            // The engine instance is background engine here and has nothing to do with editorContext.engine.
+            this.scene.getPages().forEach {
+                this.block.setScopeEnabled(it, key = "layer/visibility", enabled = true)
+                this.block.setVisible(it, visible = true)
+            }
+        },
+    ): ByteBuffer = editorContext.engine.block.export(
+        block = block,
+        mimeType = format.mimeType,
+        onPreExport = preExport,
+    )
+
+    /**
      * A helper function that writes [byteBuffer] into a file.
      *
      * @param byteBuffer the data that should be written in the temporary file.
@@ -231,6 +268,22 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
     }
 
     /**
+     * A helper function that writes [byteBuffer] into a file with the extension of [format].
+     *
+     * @param byteBuffer the data that should be written in the temporary file.
+     * @param format the format of the data. Its extension names the newly created file.
+     * @return a file with the content of [byteBuffer].
+     */
+    suspend fun writeToFile(
+        `_`: Nothing = nothing,
+        byteBuffer: ByteBuffer,
+        format: ExportFormat,
+    ): File = writeToFile(
+        byteBuffer = byteBuffer,
+        file = { File.createTempFile(UUID.randomUUID().toString(), ".${format.extension}") },
+    )
+
+    /**
      * A helper function that opens a system dialog to share the [file].
      * Note that the uri of the [file] is resolved on a background thread, therefore the system dialog is opened
      * asynchronously. If the uri resolution fails, the [error] state is set instead of throwing.
@@ -244,13 +297,35 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
         authority: String = "${editorContext.activity.packageName}.ly.img.editor.fileprovider",
         file: File,
         mimeType: MimeType,
+    ) = shareFileOfType(authority = authority, file = file, mimeType = mimeType.key)
+
+    /**
+     * A helper function that opens a system dialog to share the [file] in an export [format].
+     * Note that the uri of the [file] is resolved on a background thread, therefore the system dialog is opened
+     * asynchronously. If the uri resolution fails, the [error] state is set instead of throwing.
+     *
+     * @param authority the authority of [FileProvider] defined in a <provider> element in your app's manifest.
+     * @param file the file that should be shared.
+     * @param format the format of the file that is used to open the system dialog.
+     */
+    fun shareFile(
+        `_`: Nothing = nothing,
+        authority: String = "${editorContext.activity.packageName}.ly.img.editor.fileprovider",
+        file: File,
+        format: ExportFormat,
+    ) = shareFileOfType(authority = authority, file = file, mimeType = format.mimeType)
+
+    private fun shareFileOfType(
+        authority: String,
+        file: File,
+        mimeType: String,
     ) {
         editorContext.coroutineScope.launch {
             try {
                 val uri = withContext(Dispatchers.IO) {
                     FileProvider.getUriForFile(editorContext.activity, authority, file)
                 }
-                shareUri(uri = uri, mimeType = mimeType)
+                shareUriOfType(uri = uri, mimeType = mimeType)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -269,10 +344,15 @@ open class BasicConfigurationBuilder : EditorConfigurationBuilder() {
         `_`: Nothing = nothing,
         uri: Uri,
         mimeType: MimeType,
+    ) = shareUriOfType(uri = uri, mimeType = mimeType.key)
+
+    private fun shareUriOfType(
+        uri: Uri,
+        mimeType: String,
     ) {
         val shareIntent = Intent().apply {
             action = Intent.ACTION_SEND
-            type = mimeType.key
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
         }
         editorContext.activity.startActivity(Intent.createChooser(shareIntent, null))

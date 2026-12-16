@@ -248,14 +248,6 @@ sealed interface LibraryContent {
             )
         }
 
-        internal val textDesignsSection by lazy {
-            Section(
-                titleRes = R.string.ly_img_editor_asset_library_section_text_designs,
-                sourceTypes = listOf(AssetSourceType.TextDesigns),
-                assetType = AssetType.TextStylePreset,
-            )
-        }
-
         /**
          * The curved text section.
          */
@@ -276,7 +268,16 @@ sealed interface LibraryContent {
                 sections = listOf(
                     plainTextFlatSection,
                     textStylesSection,
-                    textDesignsSection,
+                    Section(
+                        titleRes = R.string.ly_img_editor_asset_library_section_text_designs,
+                        sourceTypes = listOf(AssetSourceType.TextDesigns),
+                        assetType = AssetType.TextStylePreset,
+                    ),
+                    Section(
+                        titleRes = R.string.ly_img_editor_asset_library_section_custom_text_designs,
+                        sourceTypes = listOf(AssetSourceType("ly.img.text.designs.custom")),
+                        assetType = AssetType.TextStylePreset,
+                    ),
                     Section(
                         titleRes = R.string.ly_img_editor_asset_library_section_font_combinations,
                         sourceTypes = listOf(AssetSourceType.TextComponents),

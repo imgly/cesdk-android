@@ -5,6 +5,7 @@ import ly.img.engine.DesignBlock
 import ly.img.engine.DesignBlockType
 import ly.img.engine.Font
 import ly.img.engine.ListStyle
+import ly.img.engine.UnstableEngineApi
 
 /** The engine's whole-block form for a text range — and the only one that registers the caption-track sync. */
 private val WHOLE_BLOCK_TEXT_RANGE = -1..-1
@@ -27,6 +28,7 @@ internal fun BlockApi.textNamespace(designBlock: DesignBlock): String = if (isCa
 
 internal enum class TextPathLayout { None, Curve, Artwork }
 
+@OptIn(UnstableEngineApi::class)
 internal fun BlockApi.textPathLayout(designBlock: DesignBlock): TextPathLayout = when {
     runCatching { getTextArtwork(designBlock) }.getOrNull() != null -> TextPathLayout.Artwork
     runCatching { getTextOnPath(designBlock) }.getOrNull() != null -> TextPathLayout.Curve

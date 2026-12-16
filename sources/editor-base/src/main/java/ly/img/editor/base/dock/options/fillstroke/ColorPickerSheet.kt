@@ -23,6 +23,27 @@ fun ColorPickerSheet(
     onColorChange: (Color) -> Unit,
     onEvent: (EditorEvent) -> Unit,
     onColorChangeFinished: () -> Unit = { onEvent(BlockEvent.OnChangeFinish) },
+) = ColorPickerSheet(
+    color = color,
+    hasMixedColors = false,
+    title = title,
+    showOpacity = showOpacity,
+    onBack = onBack,
+    onColorChange = onColorChange,
+    onEvent = onEvent,
+    onColorChangeFinished = onColorChangeFinished,
+)
+
+@Composable
+internal fun ColorPickerSheet(
+    color: Color,
+    hasMixedColors: Boolean,
+    title: String,
+    showOpacity: Boolean = true,
+    onBack: () -> Unit,
+    onColorChange: (Color) -> Unit,
+    onEvent: (EditorEvent) -> Unit,
+    onColorChangeFinished: () -> Unit = { onEvent(BlockEvent.OnChangeFinish) },
 ) {
     BackHandler {
         onBack()
@@ -37,6 +58,7 @@ fun ColorPickerSheet(
     ) {
         ColorPicker(
             color = color,
+            hasMixedColors = hasMixedColors,
             showOpacity = showOpacity,
             onColorChange = onColorChange,
             onColorChangeFinished = onColorChangeFinished,

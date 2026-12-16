@@ -76,6 +76,7 @@
     <string name="ly_img_editor_asset_library_section_audio_uploads">Uploads</string>
     <string name="ly_img_editor_asset_library_section_craft">Craft</string>
     <string name="ly_img_editor_asset_library_section_curve_text">Curved Text</string>
+    <string name="ly_img_editor_asset_library_section_custom_text_designs">Custom Text Designs</string>
     <string name="ly_img_editor_asset_library_section_doodle">Doodle</string>
     <string name="ly_img_editor_asset_library_section_emoji">Emoji</string>
     <string name="ly_img_editor_asset_library_section_emoticons">Emoticon</string>

@@ -65,4 +65,8 @@ dependencies {
     compileOnly(project(":camera-core"))
 
     implementation project(":editor-debug-menu-dummy")
+
+    // `org.json` only ships as stubs in android.jar, so the unit tests need a real implementation to link against.
+    testImplementation libs.junit
+    testImplementation libs.json
 }

@@ -1,6 +1,7 @@
 package ly.img.editor.core.state
 
 import androidx.compose.runtime.Immutable
+import ly.img.editor.core.ExportFormat
 import ly.img.editor.core.component.data.Insets
 import ly.img.editor.core.component.data.Size
 import ly.img.editor.core.configuration.EditorLayout
@@ -32,6 +33,9 @@ import kotlin.time.Duration
  * @param layout the layout that the editor shows. It can differ from
  * [ly.img.editor.core.configuration.EditorConfiguration.layout], the layout that the app asks for: it is
  * [EditorLayout.STACKED] wherever [EditorLayout.SIDE_BY_SIDE] does not apply, such as on a phone in portrait.
+ * @param exportFormat the format of the running export that the user chose in the list of
+ * [ly.img.editor.core.component.rememberExport], or `null` when the export started otherwise, such as from an
+ * [ly.img.editor.core.event.EditorEvent.Export.Start] without a format. Read it in `onExport` to export the chosen format.
  */
 @Immutable
 data class EditorState(
@@ -47,7 +51,40 @@ data class EditorState(
     val minVideoDuration: Duration? = null,
     val maxVideoDuration: Duration? = null,
     val layout: EditorLayout = EditorLayout.STACKED,
+    val exportFormat: ExportFormat? = null,
 ) {
+    /**
+     * Keeps the constructor of earlier releases, which have no [exportFormat].
+     */
+    constructor(
+        insets: Insets,
+        extraInsets: Insets,
+        activeSheet: SheetType?,
+        activeSheetState: SheetState?,
+        isTouchActive: Boolean,
+        isHistoryEnabled: Boolean,
+        isBackHandlerEnabled: Boolean,
+        viewMode: EditorViewMode,
+        dimensions: Dimensions,
+        minVideoDuration: Duration?,
+        maxVideoDuration: Duration?,
+        layout: EditorLayout,
+    ) : this(
+        insets = insets,
+        extraInsets = extraInsets,
+        activeSheet = activeSheet,
+        activeSheetState = activeSheetState,
+        isTouchActive = isTouchActive,
+        isHistoryEnabled = isHistoryEnabled,
+        isBackHandlerEnabled = isBackHandlerEnabled,
+        viewMode = viewMode,
+        dimensions = dimensions,
+        minVideoDuration = minVideoDuration,
+        maxVideoDuration = maxVideoDuration,
+        layout = layout,
+        exportFormat = null,
+    )
+
     /**
      * Keeps the constructor of earlier releases, which have no [layout], so the state is [EditorLayout.STACKED].
      */

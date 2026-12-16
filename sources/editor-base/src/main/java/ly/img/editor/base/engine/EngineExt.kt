@@ -221,28 +221,31 @@ fun Engine.zoomToSelectedText(
     insets: Insets,
     canvasHeight: Float,
 ) {
-    val paddingTop = insets.top.value
-    val paddingBottom = insets.bottom.value
-
-    val overlapTop = 50
-    val overlapBottom = 50
-
     block.findAllSelected().singleOrNull() ?: return
-    val pixelRatio = block.getFloat(getCamera(), "camera/pixelRatio")
-    val cursorPosY = editor.getTextCursorPositionInScreenSpaceY() / pixelRatio
-    // The first cursorPosY is 0 if no cursor has been layout yet. Then we ignore zoom commands.
-    if (cursorPosY == 0f) return
-    val visiblePageAreaY = canvasHeight - overlapBottom - paddingBottom
-    val visiblePageAreaYCanvas = dpToCanvasUnit(visiblePageAreaY)
-    val cursorPosYCanvas = dpToCanvasUnit(cursorPosY)
-    val cameraPosY = block.getPositionY(getCamera())
-    val newCameraPosY = cursorPosYCanvas + cameraPosY - visiblePageAreaYCanvas
+    val camera = getCamera()
+    val pixelRatio = block.getFloat(camera, "camera/pixelRatio")
+    val cursorY = editor.getTextCursorPositionInScreenSpaceY() / pixelRatio
+    val offset = textCursorViewportOffset(cursorY, insets.top.value, canvasHeight - insets.bottom.value)
+    if (offset == 0f) return
 
-    if (cursorPosY > visiblePageAreaY || cursorPosY < (overlapTop + paddingTop)) {
-        overrideAndRestore(getCamera(), Scope.LayerMove) {
-            block.setPositionY(getCamera(), newCameraPosY)
-        }
+    overrideAndRestore(camera, Scope.LayerMove) {
+        block.setPositionY(it, block.getPositionY(it) + dpToCanvasUnit(offset))
     }
+}
+
+internal fun textCursorViewportOffset(
+    cursorY: Float,
+    viewportTop: Float,
+    viewportBottom: Float,
+): Float {
+    val viewportHeight = viewportBottom - viewportTop
+    // The engine reports zero until the first text layout.
+    if (!cursorY.isFinite() || cursorY == 0f || viewportHeight <= 0f) return 0f
+
+    val margin = minOf(50f, viewportHeight / 2)
+    val top = viewportTop + margin
+    val bottom = maxOf(top, viewportBottom - margin)
+    return cursorY - cursorY.coerceIn(top, bottom)
 }
 
 fun Engine.showPage(index: Int) {

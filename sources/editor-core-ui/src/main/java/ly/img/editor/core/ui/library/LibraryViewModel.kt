@@ -246,8 +246,9 @@ class LibraryViewModel(
 
             var resolvedAssetSourceType = assetSourceType
             var resolvedAsset = asset
+            val isTextDesign = asset.isTextDesign(assetSourceType)
             val applyResult = runCatching {
-                val placement = if (resolvedAssetSourceType.sourceId == AssetSourceType.TextDesigns.sourceId) {
+                val placement = if (isTextDesign) {
                     AssetPlacement(parent = engine.getCurrentPage())
                 } else {
                     AssetPlacement()
@@ -289,7 +290,7 @@ class LibraryViewModel(
 
             placeDesignBlock(
                 asset = resolvedAsset,
-                sourceType = resolvedAssetSourceType,
+                isTextDesign = isTextDesign,
                 designBlock = finalDesignBlock,
                 inBackgroundTrack = addToBackgroundTrack,
             )
@@ -442,7 +443,7 @@ class LibraryViewModel(
         designBlock: DesignBlock,
         assetType: AssetType = AssetType.Image,
     ) {
-        val isTextDesign = assetSourceType.sourceId == AssetSourceType.TextDesigns.sourceId
+        val isTextDesign = asset.isTextDesign(assetSourceType)
         viewModelScope.launch {
             engine.awaitEngineAndSceneLoad()
             // Text Designs restyle the same text block without changing its kind or fill playback.
@@ -576,7 +577,7 @@ class LibraryViewModel(
 
     private suspend fun placeDesignBlock(
         asset: Asset,
-        sourceType: AssetSourceType,
+        isTextDesign: Boolean,
         designBlock: DesignBlock,
         inBackgroundTrack: Boolean,
     ) {
@@ -584,7 +585,6 @@ class LibraryViewModel(
 
         val page = engine.getCurrentPage()
         // The layout can finish after a page switch. Keep the engine's original placement in that case.
-        val isTextDesign = sourceType.sourceId == AssetSourceType.TextDesigns.sourceId
         if (isTextDesign && engine.block.getParent(designBlock) != page) return
 
         if (inBackgroundTrack) {
@@ -996,12 +996,14 @@ class LibraryViewModel(
         }
         val context = editor.activity
         val registeredSourceIds = engine.asset.findAllSources().toSet()
-        content.sections.forEachIndexed { sectionIndex, section ->
-            // Asset packs may omit text preset sources or sources with grouped sections.
-            if ((section.assetType == AssetType.TextStylePreset || section.groupTitleKeyPrefix != null) &&
-                section.sourceTypes.none { it.sourceId in registeredSourceIds }
-            ) {
-                return@forEachIndexed
+        content.sections.forEachIndexed { sectionIndex, configured ->
+            // Only query registered sources, including in the combined Text preview in Elements.
+            val section = if (configured.assetType == AssetType.TextStylePreset || configured.groupTitleKeyPrefix != null) {
+                val sources = configured.sourceTypes.filter { it.sourceId in registeredSourceIds }
+                if (sources.isEmpty()) return@forEachIndexed
+                configured.copy(sourceTypes = sources)
+            } else {
+                configured
             }
             val sectionTitleRes = section.titleRes
             // Resolve sub-sections first so we can decide whether to emit the umbrella header.

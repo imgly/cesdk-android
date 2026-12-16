@@ -108,7 +108,7 @@ fun FillStrokeOptionsSheet(
                                         },
                                         onColorSelected = {
                                             onEvent(BlockEvent.OnChangeFillColor(it))
-                                            if (it != fillState.mainColor) {
+                                            if (it != fillState.colors.singleOrNull()) {
                                                 onEvent(BlockEvent.OnChangeFinish)
                                             }
                                         },
@@ -164,15 +164,16 @@ fun FillStrokeOptionsSheet(
 
             is ScreenState.ColorPicker -> {
                 val stopIndex = state.stopIndex
+                val fill = uiState.fillUiState?.fillState
                 val gradient = if (state.stroke) {
                     uiState.strokeUiState?.gradientFill
                 } else {
-                    uiState.fillUiState?.fillState as? GradientFill
+                    fill as? GradientFill
                 }
                 val color = when {
                     stopIndex != null -> (gradient?.colorStops?.getOrNull(stopIndex)?.color as? RGBAColor)?.toComposeColor()
                     state.stroke -> uiState.strokeUiState?.strokeColor
-                    else -> uiState.fillUiState?.fillState?.mainColor
+                    else -> fill?.mainColor
                 }
                 // An undo can remove the color that the picker edits, so the sheet goes back to its main screen.
                 if (color == null) {
@@ -184,6 +185,7 @@ fun FillStrokeOptionsSheet(
                 }
                 ColorPickerSheet(
                     color = color,
+                    hasMixedColors = !state.stroke && fill is SolidFill && fill.colors.size > 1,
                     title = stringResource(
                         id = if (state.stroke) {
                             R.string.ly_img_editor_sheet_fill_stroke_color_picker_title_stroke

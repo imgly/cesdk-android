@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,8 +31,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ly.img.editor.core.EditorScope
+import ly.img.editor.core.ExportFormat
 import ly.img.editor.core.R
 import ly.img.editor.core.ScopedProperty
+import ly.img.editor.core.availableExportFormats
+import ly.img.editor.core.chosenFormatKind
 import ly.img.editor.core.component.data.unsafeLazy
 import ly.img.editor.core.configuration.remember
 import ly.img.editor.core.event.EditorEvent
@@ -169,8 +175,13 @@ val NavigationBar.Button.Id.export by unsafeLazy {
 }
 
 /**
- * A composable helper function that creates and remembers an [Button] that
- * starts export via [EditorEvent.Export].
+ * A composable helper function that creates and remembers an [Button] that starts export via [EditorEvent.Export].
+ * While the editor's `onExport` exports the chosen format, marked with [ly.img.editor.core.exportsChosenFormat] as the
+ * starter kits do, the button first opens the list of the formats that it exports, the
+ * [ly.img.editor.core.availableExportFormats] of its kind: for an image `onExport` PNG, JPEG, WebP, PDF and the formats
+ * of the registered image encoders, such as TIFF from the `image_tiff_encode` trait; for a video `onExport` the MP4 and
+ * WebM formats that this device encodes. An entry starts the export via [EditorEvent.Export.Start] with its format, and
+ * `onExport` reads it from [ly.img.editor.core.state.EditorState.exportFormat]. Any other `onExport` starts with one tap.
  * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
  * Check [ly.img.editor.core.configuration.EditorConfiguration.Companion.remember] for more details on this pattern.
  *
@@ -179,23 +190,75 @@ val NavigationBar.Button.Id.export by unsafeLazy {
  */
 @Composable
 fun NavigationBar.Button.rememberExport(builder: NavigationBar.ButtonBuilder.() -> Unit = {}): Button<NavigationBar.ItemScope> =
-    NavigationBar.Button.remember {
-        id = { NavigationBar.Button.Id.export }
-        visible = {
-            val state by editorContext.state.collectAsState()
-            state.viewMode !is EditorViewMode.Edit ||
-                remember(this) {
-                    editorContext.engine.editor.getSettingBoolean("features/pageCarouselEnabled") ||
-                        editorContext.engine.scene.run { getPages().lastOrNull() == getCurrentPage() }
-                }
-        }
-        vectorIcon = { IconPack.Export }
-        onClick = {
-            editorContext.eventHandler.send(EditorEvent.Export.Start())
-        }
-        contentDescription = { stringResource(R.string.ly_img_editor_navigation_bar_button_export) }
-        builder()
+    rememberExportButton(showsFormats = null, builder = builder)
+
+/**
+ * A composable helper function that creates and remembers an [Button] that starts export via [EditorEvent.Export], like
+ * [NavigationBar.Button.rememberExport], but [showsFormats] decides whether it first opens the list of formats. With
+ * `true`, it lists the formats of the `onExport` kind, or, for an unmarked `onExport`, those of the scene: the video
+ * formats for a video scene. Only pass `true` when `onExport` exports the chosen format.
+ * Note that [builder] lambda runs only once, therefore you should not have builder property reassignments based on conditions.
+ * Check [ly.img.editor.core.configuration.EditorConfiguration.Companion.remember] for more details on this pattern.
+ *
+ * @param showsFormats whether the button opens the list of formats instead of starting the export right away.
+ * @param builder the builder lambda to override the default builder.
+ * @return a button that will be displayed in the navigation bar.
+ */
+@Composable
+fun NavigationBar.Button.rememberExport(
+    showsFormats: Boolean,
+    builder: NavigationBar.ButtonBuilder.() -> Unit = {},
+): Button<NavigationBar.ItemScope> = rememberExportButton(showsFormats = showsFormats, builder = builder)
+
+@Composable
+private fun rememberExportButton(
+    showsFormats: Boolean?,
+    builder: NavigationBar.ButtonBuilder.() -> Unit,
+): Button<NavigationBar.ItemScope> = NavigationBar.Button.remember {
+    id = { NavigationBar.Button.Id.export }
+    visible = {
+        val state by editorContext.state.collectAsState()
+        state.viewMode !is EditorViewMode.Edit ||
+            remember(this) {
+                editorContext.engine.editor.getSettingBoolean("features/pageCarouselEnabled") ||
+                    editorContext.engine.scene.run { getPages().lastOrNull() == getCurrentPage() }
+            }
     }
+    vectorIcon = { IconPack.Export }
+    onClick = {
+        val kind = chosenFormatKind(editorContext.configuration.value?.onExport)
+        if (showsFormats == false || (kind == null && showsFormats != true)) {
+            editorContext.eventHandler.send(EditorEvent.Export.Start())
+        } else {
+            // The list is read when it opens: encoders can be registered at any time.
+            exportFormatList().value = editorContext.engine.availableExportFormats(kind)
+        }
+    }
+    decoration = { content ->
+        var formats by exportFormatList()
+        Box {
+            content()
+            DropdownMenu(expanded = formats != null, onDismissRequest = { formats = null }) {
+                formats?.forEach { format ->
+                    DropdownMenuItem(
+                        text = { Text(format.label) },
+                        onClick = {
+                            formats = null
+                            editorContext.eventHandler.send(EditorEvent.Export.Start(format))
+                        },
+                    )
+                }
+            }
+        }
+    }
+    contentDescription = { stringResource(R.string.ly_img_editor_navigation_bar_button_export) }
+    builder()
+}
+
+private fun EditorScope.exportFormatList() = editorContext.mutableStateOf<List<ExportFormat>?>(
+    key = "ly.img.component.navigationBar.button.export.formats",
+    initial = null,
+)
 
 /**
  * The id of the navigation bar button returned by [NavigationBar.Button.rememberTogglePreviewMode].

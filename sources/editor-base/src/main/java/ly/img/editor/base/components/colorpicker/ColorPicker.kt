@@ -15,9 +15,11 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,13 +38,55 @@ fun ColorPicker(
     showOpacity: Boolean,
     onColorChange: (Color) -> Unit,
     onColorChangeFinished: () -> Unit,
+) = ColorPicker(
+    modifier = modifier,
+    color = color,
+    hasMixedColors = false,
+    showOpacity = showOpacity,
+    onColorChange = onColorChange,
+    onColorChangeFinished = onColorChangeFinished,
+)
+
+@Composable
+internal fun ColorPicker(
+    modifier: Modifier = Modifier,
+    color: Color,
+    hasMixedColors: Boolean,
+    showOpacity: Boolean,
+    onColorChange: (Color) -> Unit,
+    onColorChangeFinished: () -> Unit,
 ) {
     var hsvColor by remember {
         mutableStateOf(HsvColor.from(color))
     }
+    // A mixed selection uses the first color for its preview but has no single committed color.
+    val uniformColor = color.takeUnless { hasMixedColors }
+    var lastEmittedColor by remember { mutableStateOf<Color?>(null) }
+    var committedColor by remember { mutableStateOf(uniformColor) }
+    val updateColor by rememberUpdatedState(onColorChange)
+    val finishEditing by rememberUpdatedState(onColorChangeFinished)
+    LaunchedEffect(color, uniformColor) {
+        // The editor echoes our changes while dragging. Reset only for an external selection change.
+        if (uniformColor == null || uniformColor != lastEmittedColor) {
+            hsvColor = HsvColor.from(color)
+            lastEmittedColor = null
+            committedColor = uniformColor
+        }
+    }
+
+    fun selectColor(
+        next: HsvColor,
+        selectedColor: Color = next.toComposeColor(),
+    ) {
+        hsvColor = next
+        lastEmittedColor = selectedColor
+        updateColor(selectedColor)
+    }
     val onFinish = {
-        if (hsvColor.toComposeColor() != color) {
-            onColorChangeFinished()
+        val editedColor = lastEmittedColor
+        if (editedColor != null && editedColor != committedColor) {
+            committedColor = editedColor
+            finishEditing()
         }
     }
     Column(modifier = modifier) {
@@ -50,8 +94,7 @@ fun ColorPicker(
         SaturationValueArea(
             currentColor = hsvColor,
             onSaturationValueChanged = { saturation, value ->
-                hsvColor = hsvColor.copy(saturation = saturation, value = value)
-                onColorChange(hsvColor.toComposeColor())
+                selectColor(hsvColor.copy(saturation = saturation, value = value))
             },
             onSaturationValueChangeFinished = onFinish,
         )
@@ -63,8 +106,7 @@ fun ColorPicker(
                 modifier = Modifier.weight(1f),
                 value = hsvColor.hue,
                 onValueChange = {
-                    hsvColor = hsvColor.copy(hue = it)
-                    onColorChange(hsvColor.toComposeColor())
+                    selectColor(hsvColor.copy(hue = it))
                 },
                 onValueChangeFinished = onFinish,
             )
@@ -85,8 +127,7 @@ fun ColorPicker(
                     modifier = Modifier.weight(1f),
                     color = hsvColor.toComposeColor(),
                     onValueChange = {
-                        hsvColor = hsvColor.copy(alpha = it)
-                        onColorChange(hsvColor.toComposeColor())
+                        selectColor(hsvColor.copy(alpha = it))
                     },
                     onValueChangeFinished = onFinish,
                 )
@@ -103,8 +144,7 @@ fun ColorPicker(
         Divider(Modifier.padding(horizontal = 16.dp))
 
         val onPresetColorClick: (Color) -> Unit = {
-            hsvColor = HsvColor.from(it)
-            onColorChange(it)
+            selectColor(HsvColor.from(it), it)
             onFinish()
         }
 
@@ -128,7 +168,7 @@ fun ColorPicker(
                 items(fillAndStrokeColors + secondaryColors) {
                     ColorButton(
                         color = it,
-                        selected = composeColor == it,
+                        selected = !hasMixedColors && composeColor == it,
                         onClick = {
                             onPresetColorClick(it)
                         },
