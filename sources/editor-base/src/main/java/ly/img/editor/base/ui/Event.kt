@@ -263,6 +263,21 @@ interface BlockEvent : Event {
         val centerX: Float,
         val centerY: Float,
     ) : BlockEvent
+
+    /** Shows handles on the canvas for the gradient fill of the block. */
+    object OnEditFillGradientOnCanvas : BlockEvent
+
+    /** Shows handles on the canvas for the gradient that paints the stroke of the block. */
+    object OnEditStrokeGradientOnCanvas : BlockEvent
+
+    /** Selects the color stop at [index] of the gradient that the canvas handles edit. */
+    data class OnSelectGradientStop(
+        val index: Int,
+    ) : BlockEvent
+
+    /** Removes the selected color stop of the gradient that the canvas handles edit. */
+    object OnRemoveSelectedGradientStop : BlockEvent
+
     // endregion
 
     // region Stroke Events

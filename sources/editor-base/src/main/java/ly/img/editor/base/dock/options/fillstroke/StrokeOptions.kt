@@ -11,14 +11,14 @@ import ly.img.editor.base.components.PropertyPicker
 import ly.img.editor.base.components.PropertyStepperRow
 import ly.img.editor.base.components.SectionHeader
 import ly.img.editor.base.ui.BlockEvent
-import ly.img.editor.base.ui.Event
 import ly.img.editor.core.R
+import ly.img.editor.core.event.EditorEvent
 import ly.img.editor.core.ui.UiDefaults
 
 @Composable
 fun StrokeOptions(
     uiState: StrokeUiState,
-    onEvent: (Event) -> Unit,
+    onEvent: (EditorEvent) -> Unit,
     openColorPicker: (stopIndex: Int?) -> Unit,
 ) {
     SectionHeader(stringResource(R.string.ly_img_editor_sheet_fill_stroke_label_stroke))
@@ -46,6 +46,11 @@ fun StrokeOptions(
                 onChangeFinish = { onEvent(BlockEvent.OnChangeFinish) },
                 openColorPicker = openColorPicker,
                 punchHole = true,
+                handles = uiState.gradientHandles,
+                handleActions = gradientHandleActions(
+                    onEvent = onEvent,
+                    enterEvent = BlockEvent.OnEditStrokeGradientOnCanvas,
+                ),
             )
         } else {
             ColorOptions(

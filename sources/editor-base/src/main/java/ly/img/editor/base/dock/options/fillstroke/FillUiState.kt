@@ -20,6 +20,8 @@ data class FillUiState(
     val colorPalette: List<Color>,
     val fillType: FillType?,
     val fillState: Fill?,
+    // Set while the canvas handles edit the gradient fill.
+    val gradientHandles: GradientHandlesUiState? = null,
 )
 
 internal fun createFillUiState(
@@ -42,6 +44,7 @@ internal fun createFillUiState(
         supportFillTypes = true,
         fillState = fillState,
         fillType = fillType.takeIf { isEnabled },
+        gradientHandles = gradientHandlesUiState(engine, engine.block.getFill(designBlock)),
     )
 }
 

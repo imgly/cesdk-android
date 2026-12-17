@@ -34,6 +34,8 @@ data class StrokeUiState(
     val fillType: FillType?,
     // The gradient that paints the stroke, or null when the stroke color paints it.
     val gradientFill: GradientFill?,
+    // Set while the canvas handles edit the gradient that paints the stroke.
+    val gradientHandles: GradientHandlesUiState? = null,
     // The width in the scene's design unit.
     val strokeWidth: Float,
     // The block's longer side, or the width when that is larger, so a loaded width is not cut to fit.
@@ -127,6 +129,10 @@ private fun createSingleStrokeUiState(
         supportFillTypes = !editsLetters && engine.block.canPaintStrokeWithFill(designBlock),
         fillType = fillType.takeIf { isEnabled },
         gradientFill = gradientFill,
+        gradientHandles = gradientHandlesUiState(
+            engine = engine,
+            gradientFill = if (engine.block.canPaintStrokeWithFill(designBlock)) engine.block.getStrokeFill(designBlock) else null,
+        ),
         strokeWidth = strokeWidth,
         strokeWidthMax = maxOf(
             engine.block.getFrameWidth(designBlock),

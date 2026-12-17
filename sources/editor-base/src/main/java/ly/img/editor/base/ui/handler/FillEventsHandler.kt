@@ -19,7 +19,10 @@ import ly.img.editor.base.ui.BlockEvent.OnChangeGradientFillColors
 import ly.img.editor.base.ui.BlockEvent.OnChangeLinearGradientParams
 import ly.img.editor.base.ui.BlockEvent.OnChangeRadialGradientParams
 import ly.img.editor.base.ui.BlockEvent.OnDisableFill
+import ly.img.editor.base.ui.BlockEvent.OnEditFillGradientOnCanvas
 import ly.img.editor.base.ui.BlockEvent.OnEnableFill
+import ly.img.editor.base.ui.BlockEvent.OnRemoveSelectedGradientStop
+import ly.img.editor.base.ui.BlockEvent.OnSelectGradientStop
 import ly.img.editor.core.ui.EventsHandler
 import ly.img.editor.core.ui.engine.getFillType
 import ly.img.editor.core.ui.engine.toRGBColor
@@ -156,4 +159,30 @@ fun EventsHandler.blockFillEvents(
     register<OnChangeFillStyle> {
         onChangeFillStyle(it.type)
     }
+    register<OnEditFillGradientOnCanvas> {
+        val fill = engine.block.getFill(block) ?: return@register
+        editGradientOnCanvas(engine, block, fill)
+    }
+    register<OnSelectGradientStop> {
+        engine.editor.setSelectedGradientStop(it.index)
+    }
+    // The engine adds the undo step of the removal.
+    register<OnRemoveSelectedGradientStop> {
+        engine.editor.removeSelectedGradientStop()
+    }
+}
+
+/**
+ * Shows the canvas handles of [gradientFill], the fill or stroke fill of [block]. The engine edits only a part of the
+ * single selected block, so [block] becomes the selection first.
+ */
+internal fun editGradientOnCanvas(
+    engine: Engine,
+    block: DesignBlock,
+    gradientFill: DesignBlock,
+) {
+    if (engine.block.findAllSelected() != listOf(block)) {
+        engine.block.select(block)
+    }
+    engine.editor.setEditHandleTarget(gradientFill)
 }

@@ -22,6 +22,7 @@ import ly.img.editor.base.ui.BlockEvent.OnChangeStrokePosition
 import ly.img.editor.base.ui.BlockEvent.OnChangeStrokeStyle
 import ly.img.editor.base.ui.BlockEvent.OnChangeStrokeWidth
 import ly.img.editor.base.ui.BlockEvent.OnDisableStroke
+import ly.img.editor.base.ui.BlockEvent.OnEditStrokeGradientOnCanvas
 import ly.img.editor.core.ui.EventsHandler
 import ly.img.editor.core.ui.engine.canPaintStrokeWithFill
 import ly.img.editor.core.ui.engine.toRGBColor
@@ -130,6 +131,10 @@ fun EventsHandler.strokeEvents(
         getStrokeFill()?.let { fill -> engine.block.setGradientColorAt(fill, it.index, it.color.toEngineColor()) }
     }
 
+    register<OnEditStrokeGradientOnCanvas> {
+        val strokeFill = getStrokeFill() ?: return@register
+        editGradientOnCanvas(engine, block, strokeFill)
+    }
     register<OnChangeStrokeLinearGradientParams> {
         getStrokeFill()?.let { fill -> engine.block.setGradientRotation(fill, it.rotationInDegrees) }
     }

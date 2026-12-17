@@ -98,10 +98,12 @@ private fun Selection.isAnyKindOfSticker(): Boolean = this.kind == KIND_STICKER 
 private fun Selection.isNotAnyKindOfSticker() = !this.isAnyKindOfSticker()
 
 private fun Engine.canShowTransition(outgoing: DesignBlock): Boolean {
-    if (!block.isValid(outgoing)) return false
+    // A page or a frame has no time offset, so it never joins a transition.
+    if (!block.isValid(outgoing) || !block.supportsTimeOffset(outgoing)) return false
 
     val siblings = block.getParent(outgoing)
         ?.let(block::getChildren)
+        ?.filter(block::supportsTimeOffset)
         ?.sortedBy(block::getTimeOffset)
         .orEmpty()
     val incoming = siblings.getOrNull(siblings.indexOf(outgoing) + 1) ?: return false

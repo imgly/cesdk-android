@@ -464,6 +464,8 @@
     <string name="ly_img_editor_sheet_effect_label_vignette_size">Größe</string>
     <string name="ly_img_editor_sheet_effect_title">Effekt</string>
     <string name="ly_img_editor_sheet_fill_stroke_accessibility_label_gradient_angle">Verlaufswinkel</string>
+    <string name="ly_img_editor_sheet_fill_stroke_accessibility_label_gradient_stop">Farbstopp %s</string>
+    <string name="ly_img_editor_sheet_fill_stroke_button_remove_stop">Farbstopp entfernen</string>
     <string name="ly_img_editor_sheet_fill_stroke_color_picker_title_fill">Füllfarbe</string>
     <string name="ly_img_editor_sheet_fill_stroke_color_picker_title_stroke">Konturfarbe</string>
     <string name="ly_img_editor_sheet_fill_stroke_join_option_bevel">Abschrägung</string>

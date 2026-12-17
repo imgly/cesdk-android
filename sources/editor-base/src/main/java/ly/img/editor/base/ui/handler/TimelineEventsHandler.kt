@@ -261,7 +261,8 @@ fun EventsHandler.timelineEvents(
 
     register<BlockEvent.OnSplit> {
         val playheadPosition = timelineState.playerState.playheadPosition
-        val selectedClip = checkNotNull(timelineState.selectedClip)
+        // A frame and the blocks inside it have no timeline clip, so there is nothing to split.
+        val selectedClip = timelineState.selectedClip ?: return@register
 
         if (selectedClip.clipType == ClipType.Caption) {
             // The generic split would leave both halves holding the whole line, and captions routinely run

@@ -520,50 +520,12 @@ class TimelineState(
         val isLooping = engine.block.isFillLooping(designBlock)
         val kind = engine.block.getKindEnum(designBlock)
 
-        val clipType: ClipType
-        var title = ""
-
-        when {
-            blockType == DesignBlockType.Caption.key -> {
-                clipType = ClipType.Caption
-            }
-
-            fillType == FillType.Image -> {
-                clipType = when (kind) {
-                    BlockKind.Sticker -> ClipType.Sticker
-                    else -> ClipType.Image
-                }
-            }
-
-            fillType == FillType.Video -> {
-                clipType = when (kind) {
-                    BlockKind.AnimatedSticker -> ClipType.Sticker
-                    BlockKind.Gif, BlockKind.Apng -> ClipType.Image
-                    else -> ClipType.Video
-                }
-            }
-
-            blockType == DesignBlockType.Graphic.key -> {
-                clipType = ClipType.Shape
-            }
-
-            blockType == DesignBlockType.Text.key -> {
-                clipType = ClipType.Text
-            }
-
-            blockType == DesignBlockType.Group.key -> {
-                clipType = ClipType.Group
-            }
-
-            blockType == DesignBlockType.Audio.key -> {
-                clipType = ClipType.Audio
-                title = runCatching { engine.block.getMetadata(designBlock, "name") }.getOrDefault("")
-            }
-
-            else -> {
-                // Not every block in the engine has a timeline representation, so we just ignore other block types.
-                return
-            }
+        // Not every block in the engine has a timeline representation, so we just ignore other block types.
+        val clipType = clipTypeOf(blockType = blockType, fillType = fillType, kind = kind) ?: return
+        val title = if (clipType == ClipType.Audio) {
+            runCatching { engine.block.getMetadata(designBlock, "name") }.getOrDefault("")
+        } else {
+            ""
         }
 
         val fillId = if (engine.block.supportsFill(designBlock)) {
@@ -859,4 +821,30 @@ class TimelineState(
     override fun AddAudioButtonContent(button: Timeline.AddAudioButton) {
         AddAudioButton(button = button)
     }
+}
+
+/**
+ * The kind of clip that the timeline shows for a block of [blockType] with [fillType] and [kind], or null for a block
+ * that has no row. A frame, a page inside a page, is a clip of its page, so it shows as the clip of its fill.
+ */
+internal fun clipTypeOf(
+    blockType: String,
+    fillType: FillType?,
+    kind: BlockKind?,
+): ClipType? = when {
+    blockType == DesignBlockType.Caption.key -> ClipType.Caption
+    fillType == FillType.Image -> when (kind) {
+        BlockKind.Sticker -> ClipType.Sticker
+        else -> ClipType.Image
+    }
+    fillType == FillType.Video -> when (kind) {
+        BlockKind.AnimatedSticker -> ClipType.Sticker
+        BlockKind.Gif, BlockKind.Apng -> ClipType.Image
+        else -> ClipType.Video
+    }
+    blockType == DesignBlockType.Graphic.key || blockType == DesignBlockType.Page.key -> ClipType.Shape
+    blockType == DesignBlockType.Text.key -> ClipType.Text
+    blockType == DesignBlockType.Group.key -> ClipType.Group
+    blockType == DesignBlockType.Audio.key -> ClipType.Audio
+    else -> null
 }

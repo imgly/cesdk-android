@@ -137,6 +137,11 @@ fun FillStrokeOptionsSheet(
                                             onColorPickerActiveChanged(true)
                                             screenState = ScreenState.ColorPicker(stroke = false, stopIndex = index)
                                         },
+                                        handles = uiState.fillUiState.gradientHandles,
+                                        handleActions = gradientHandleActions(
+                                            onEvent = onEvent,
+                                            enterEvent = BlockEvent.OnEditFillGradientOnCanvas,
+                                        ),
                                     )
                                 }
 
@@ -224,3 +229,12 @@ private sealed interface ScreenState {
         val stopIndex: Int?,
     ) : ScreenState
 }
+
+internal fun gradientHandleActions(
+    onEvent: (EditorEvent) -> Unit,
+    enterEvent: BlockEvent,
+) = GradientHandleActions(
+    onEnter = { onEvent(enterEvent) },
+    onSelectStop = { onEvent(BlockEvent.OnSelectGradientStop(it)) },
+    onRemoveSelectedStop = { onEvent(BlockEvent.OnRemoveSelectedGradientStop) },
+)

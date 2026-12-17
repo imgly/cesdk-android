@@ -98,6 +98,7 @@ import ly.img.editor.base.dock.options.volume.VolumeBottomSheetContent
 import ly.img.editor.base.dock.options.volume.VolumeUiState
 import ly.img.editor.base.engine.CROP_EDIT_MODE
 import ly.img.editor.base.engine.FEATURE_PAGE_CAROUSEL_ENABLED
+import ly.img.editor.base.engine.HANDLES_EDIT_MODE
 import ly.img.editor.base.engine.SOFTWARE_KEYBOARD_SUSPENDED_SETTING
 import ly.img.editor.base.engine.TEXT_EDIT_MODE
 import ly.img.editor.base.engine.TOUCH_ACTION_SCALE
@@ -1430,7 +1431,9 @@ class EditorUiViewModel(
             updateKeyboardShowing()
         }
         if (engine.isEngineRunning().not()) return
-        if (engine.editor.getEditMode() == CROP_EDIT_MODE) {
+        // The canvas handles of a gradient show only while its sheet is open.
+        val editMode = engine.editor.getEditMode()
+        if (editMode == CROP_EDIT_MODE || editMode == HANDLES_EDIT_MODE) {
             engine.editor.setEditMode(TRANSFORM_EDIT_MODE)
         }
     }
@@ -1458,6 +1461,7 @@ class EditorUiViewModel(
             observeUiStateChanges()
             observeEvents()
             observeEditorStateChange()
+            observeGradientHandles()
             observeActiveScene()
             viewModelScope.launch {
                 try {
@@ -2617,6 +2621,23 @@ class EditorUiViewModel(
             else -> return
         }
         send(EditorEvent.Sheet.Open(SheetType.LibraryReplace(libraryCategory = libraryCategory)))
+    }
+
+    // A tap on a stop handle selects the stop with no undo step, so the history does not refresh the sheet.
+    private fun observeGradientHandles() {
+        viewModelScope.launch {
+            engine.editor.onStateChanged()
+                .map {
+                    val target = if (engine.editor.getEditMode() == HANDLES_EDIT_MODE) engine.editor.getEditHandleTarget() else null
+                    target to engine.editor.getSelectedGradientStop()
+                }
+                .distinctUntilChanged()
+                .collect {
+                    if (bottomSheetContent.value is FillStrokeBottomSheetContent) {
+                        updateBottomSheetUiState()
+                    }
+                }
+        }
     }
 
     private fun observeHistory() {
