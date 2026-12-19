@@ -138,10 +138,14 @@ fun FillStrokeOptionsSheet(
                                             screenState = ScreenState.ColorPicker(stroke = false, stopIndex = index)
                                         },
                                         handles = uiState.fillUiState.gradientHandles,
-                                        handleActions = gradientHandleActions(
-                                            onEvent = onEvent,
-                                            enterEvent = BlockEvent.OnEditFillGradientOnCanvas,
-                                        ),
+                                        handleActions = if (uiState.fillUiState.canEditGradientOnCanvas) {
+                                            gradientHandleActions(
+                                                onEvent = onEvent,
+                                                enterEvent = BlockEvent.OnEditFillGradientOnCanvas,
+                                            )
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
 

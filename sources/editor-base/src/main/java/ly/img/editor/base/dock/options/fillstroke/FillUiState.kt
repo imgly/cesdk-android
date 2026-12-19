@@ -22,6 +22,8 @@ data class FillUiState(
     val fillState: Fill?,
     // Set while the canvas handles edit the gradient fill.
     val gradientHandles: GradientHandlesUiState? = null,
+    // A text or caption gradient has no canvas handles, as on the web.
+    val canEditGradientOnCanvas: Boolean = true,
 )
 
 internal fun createFillUiState(
@@ -45,6 +47,7 @@ internal fun createFillUiState(
         fillState = fillState,
         fillType = fillType.takeIf { isEnabled },
         gradientHandles = gradientHandlesUiState(engine, engine.block.getFill(designBlock)),
+        canEditGradientOnCanvas = !isTextLike,
     )
 }
 
