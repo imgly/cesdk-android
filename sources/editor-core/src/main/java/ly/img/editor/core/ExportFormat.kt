@@ -1,6 +1,8 @@
 package ly.img.editor.core
 
 import ly.img.engine.Engine
+import ly.img.engine.EngineErrorCode
+import ly.img.engine.EngineException
 import ly.img.engine.ImageEncoderDescriptor
 import ly.img.engine.MimeType
 import ly.img.engine.UnstableEngineApi
@@ -105,14 +107,23 @@ internal fun imageExportFormats(encoders: List<ImageEncoderDescriptor>): List<Ex
  * encoders can be registered at any time.
  */
 @OptIn(UnstableEngineApi::class)
-fun Engine.availableExportFormats(kind: ExportFormat.Kind? = null): List<ExportFormat> {
-    val current = scene.get()
-    val isVideo = current != null && block.getEnum(current, "scene/mode") == "Video"
-    return if ((kind ?: if (isVideo) ExportFormat.Kind.VIDEO else ExportFormat.Kind.IMAGE) == ExportFormat.Kind.VIDEO) {
+fun Engine.availableExportFormats(kind: ExportFormat.Kind? = null): List<ExportFormat> =
+    if ((kind ?: sceneExportKind()) == ExportFormat.Kind.VIDEO) {
         videoFormats.filter { (_, capability) -> editor.getCapabilityState(capability) == "supported" }.map { it.first }
     } else {
         imageExportFormats(editor.getRegisteredImageEncoders())
     }
+
+// A scene from `scene.create()` on the web or Node has no mode until an editor saves it, so it exports as a design.
+private fun Engine.sceneExportKind(): ExportFormat.Kind {
+    val current = scene.get() ?: return ExportFormat.Kind.IMAGE
+    val mode = try {
+        block.getEnum(current, "scene/mode")
+    } catch (exception: EngineException) {
+        if (exception.code != EngineErrorCode.SCENE_NO_MODE) throw exception
+        null
+    }
+    return if (mode == "Video") ExportFormat.Kind.VIDEO else ExportFormat.Kind.IMAGE
 }
 
 private val chosenFormatExports = Collections.synchronizedMap(WeakHashMap<Any, ExportFormat.Kind>())
